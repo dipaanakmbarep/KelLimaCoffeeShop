@@ -174,7 +174,7 @@
                     `).join('');
                 }
 
-                // Best selling products from view
+                // Best selling products from vieww
                 const best = await query('v_best_selling_products', '*', {}, { column: 'total_terjual', ascending: false });
                 const container = document.getElementById('bestSelling');
                 if (!best || best.length === 0) {
