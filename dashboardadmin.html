@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard Admin - CoffeeShop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <aside class="sidebar" id="sidebar"></aside>
+        <div class="main-content">
+            <header class="topbar" id="topbar"></header>
+            <div class="page-content">
+                <!-- Greeting dengan logout button -->
+                <div class="greeting" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:28px; flex-wrap:wrap; gap:12px;">
+                    <div>
+                        <h2 style="font-size:26px; font-weight:700; color:var(--primary-dark); margin:0;">
+                            Selamat datang, <span id="greetingName" style="color:var(--primary);"></span>! 👋
+                        </h2>
+                        <p style="color:var(--text-light); margin:4px 0 0; font-size:15px;">
+                            Berikut ringkasan performa coffeeshop Anda.
+                        </p>
+                    </div>
+                    <button onclick="logout()" class="btn btn-danger" style="padding:10px 24px; border-radius:30px; font-weight:600;">
+                        <i class="fas fa-sign-out-alt"></i> Logout
+                    </button>
+                </div>
+
+                <!-- Stats dengan desain lebih menarik -->
+                <div class="stats-grid" id="statsGrid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:20px; margin-bottom:32px;">
+                    <div class="stat-card" style="background: linear-gradient(135deg, #fff, #f0f7f0); border-left: 5px solid #2E7D32; border-radius:16px; padding:24px 20px; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <div style="background:#2E7D32; width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px;">
+                                <i class="fas fa-coins"></i>
+                            </div>
+                            <div>
+                                <div class="stat-value" id="statSales" style="font-size:28px; font-weight:800; color:#1a1a1a;">0</div>
+                                <div class="stat-label" style="font-size:14px; color:#555;">Total Penjualan</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stat-card" style="background: linear-gradient(135deg, #fff, #fdf6ed); border-left: 5px solid #E65100; border-radius:16px; padding:24px 20px; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <div style="background:#E65100; width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px;">
+                                <i class="fas fa-receipt"></i>
+                            </div>
+                            <div>
+                                <div class="stat-value" id="statTransactions" style="font-size:28px; font-weight:800; color:#1a1a1a;">0</div>
+                                <div class="stat-label" style="font-size:14px; color:#555;">Total Transaksi</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stat-card" style="background: linear-gradient(135deg, #fff, #eef4fb); border-left: 5px solid #1565C0; border-radius:16px; padding:24px 20px; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <div style="background:#1565C0; width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px;">
+                                <i class="fas fa-box"></i>
+                            </div>
+                            <div>
+                                <div class="stat-value" id="statProducts" style="font-size:28px; font-weight:800; color:#1a1a1a;">0</div>
+                                <div class="stat-label" style="font-size:14px; color:#555;">Total Produk</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="stat-card" style="background: linear-gradient(135deg, #fff, #fef6f0); border-left: 5px solid #6F4E37; border-radius:16px; padding:24px 20px; box-shadow:0 4px 12px rgba(0,0,0,0.05);">
+                        <div style="display:flex; align-items:center; gap:12px;">
+                            <div style="background:#6F4E37; width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px;">
+                                <i class="fas fa-chair"></i>
+                            </div>
+                            <div>
+                                <div class="stat-value" id="statTables" style="font-size:28px; font-weight:800; color:#1a1a1a;">0</div>
+                                <div class="stat-label" style="font-size:14px; color:#555;">Meja Tersedia</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Two columns dengan desain lebih rapi -->
+                <div style="display:grid; grid-template-columns:2fr 1fr; gap:24px;">
+                    <div class="card" style="border-radius:20px; padding:24px; background:#fff; box-shadow:0 8px 30px rgba(0,0,0,0.06);">
+                        <div class="card-header" style="margin-bottom:16px;">
+                            <span class="card-title" style="font-size:18px; font-weight:700; color:var(--primary-dark);">
+                                <i class="fas fa-clock" style="color:var(--primary);"></i> Transaksi Terbaru
+                            </span>
+                        </div>
+                        <div class="table-wrap" style="max-height:380px; overflow-y:auto; border-radius:12px;">
+                            <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                                <thead style="background:#f8f4f0; border-radius:12px;">
+                                    <tr>
+                                        <th style="padding:12px 16px; text-align:left; font-weight:600; color:#3E2723;">Invoice</th>
+                                        <th style="padding:12px 16px; text-align:left; font-weight:600; color:#3E2723;">Kasir</th>
+                                        <th style="padding:12px 16px; text-align:left; font-weight:600; color:#3E2723;">Total</th>
+                                        <th style="padding:12px 16px; text-align:left; font-weight:600; color:#3E2723;">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentTx"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card" style="border-radius:20px; padding:24px; background:#fff; box-shadow:0 8px 30px rgba(0,0,0,0.06);">
+                        <div class="card-header" style="margin-bottom:16px;">
+                            <span class="card-title" style="font-size:18px; font-weight:700; color:var(--primary-dark);">
+                                <i class="fas fa-fire" style="color:#E65100;"></i> Produk Terlaris
+                            </span>
+                        </div>
+                        <div id="bestSelling" style="font-size:14px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/supabase-config.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        // ============================================================
+        // PROTECT: hanya admin
+        // ============================================================
+        const user = requireRole('admin', 'login.html');
+        if (!user) throw new Error('Unauthorized');
+        renderLayout(user, 'dashboardadmin.html');
+
+        // Greeting
+        document.getElementById('greetingName').textContent = user.full_name;
+
+        // ============================================================
+        // LOAD DATA
+        // ============================================================
+        async function loadDashboard() {
+            try {
+                // Products
+                const products = await query('products', 'id');
+                // Tables available
+                const tables = await query('tables', 'id', { status: 'available' });
+                // Transactions paid
+                const transactions = await query('transactions', 'total', { status: 'paid' });
+                const totalSales = transactions.reduce((sum, t) => sum + t.total, 0);
+                document.getElementById('statSales').textContent = 'Rp ' + formatNumber(totalSales);
+                document.getElementById('statTransactions').textContent = transactions.length;
+                document.getElementById('statProducts').textContent = products.length;
+                document.getElementById('statTables').textContent = tables.length;
+
+                // Recent transactions (last 10) dengan join
+                const { data: recent, error: err1 } = await supabaseClient
+                    .from('transactions')
+                    .select(`
+                        invoice_number,
+                        total,
+                        status,
+                        transaction_date,
+                        users ( full_name )
+                    `)
+                    .eq('status', 'paid')
+                    .order('transaction_date', { ascending: false })
+                    .limit(10);
+                if (err1) throw err1;
+
+                const tbody = document.getElementById('recentTx');
+                if (!recent || recent.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center" style="padding:20px; color:#999;">Belum ada transaksi</td></tr>';
+                } else {
+                    tbody.innerHTML = recent.map(t => `
+                        <tr style="border-bottom:1px solid #f0ebe5;">
+                            <td style="padding:12px 16px;"><strong>${t.invoice_number}</strong></td>
+                            <td style="padding:12px 16px;">${t.users?.full_name || '-'}</td>
+                            <td style="padding:12px 16px; font-weight:600; color:#2E7D32;">Rp ${formatNumber(t.total)}</td>
+                            <td style="padding:12px 16px;"><span class="badge badge-success" style="background:#e8f5e9; color:#2e7d32; padding:4px 14px; border-radius:30px; font-size:12px; font-weight:600;">Lunas</span></td>
+                        </tr>
+                    `).join('');
+                }
+
+                // Best selling products from view
+                const best = await query('v_best_selling_products', '*', {}, { column: 'total_terjual', ascending: false });
+                const container = document.getElementById('bestSelling');
+                if (!best || best.length === 0) {
+                    container.innerHTML = '<div class="text-muted" style="padding:20px 0; text-align:center; color:#999;">Belum ada data penjualan</div>';
+                } else {
+                    container.innerHTML = best.slice(0, 5).map((item, i) => `
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid #f0ebe5;">
+                            <span style="display:flex; align-items:center; gap:10px;">
+                                <span style="background:#f0ebe5; width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#3E2723;">${i+1}</span>
+                                ${item.nama_produk}
+                            </span>
+                            <span style="font-weight:600; color:var(--primary);">${item.total_terjual}x terjual</span>
+                        </div>
+                    `).join('');
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal memuat dashboard', 'error');
+            }
+        }
+
+        function formatNumber(n) {
+            return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

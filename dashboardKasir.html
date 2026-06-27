@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>POS Kasir - CoffeeShop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <aside class="sidebar" id="sidebar"></aside>
+        <div class="main-content">
+            <header class="topbar" id="topbar"></header>
+            <div class="page-content">
+                <!-- Greeting -->
+                <div class="greeting" style="margin-bottom:24px;">
+                    <h2 style="font-size:24px;font-weight:700;color:var(--primary-dark);">
+                        Selamat bertransaksi, <span id="greetingName"></span>! ☕
+                    </h2>
+                    <p style="color:var(--text-light);">Pilih produk dan mulai pesanan.</p>
+                </div>
+
+                <div class="pos-layout">
+                    <!-- Left: Products -->
+                    <div>
+                        <div class="category-filter" id="categoryFilter">
+                            <button class="cat-btn active" data-cat="all" onclick="selectCategory('all')">Semua</button>
+                        </div>
+                        <div class="product-grid" id="productGrid">
+                            <div class="text-muted" style="padding:40px 0;text-align:center;">Memuat produk...</div>
+                        </div>
+                    </div>
+                    <!-- Right: Cart -->
+                    <div class="cart-sidebar" id="cartSidebar">
+                        <div class="cart-title">
+                            <span><i class="fas fa-shopping-cart"></i> Pesanan</span>
+                            <span id="cartCount">0</span>
+                        </div>
+                        <div class="cart-items" id="cartItems">
+                            <div class="empty-cart">
+                                <i class="fas fa-cart-plus"></i>
+                                Keranjang kosong
+                            </div>
+                        </div>
+                        <div class="cart-summary" id="cartSummary">
+                            <div class="row"><span class="label">Subtotal</span><span id="subtotal">Rp 0</span></div>
+                            <div class="row"><span class="label">Pajak (10%)</span><span id="tax">Rp 0</span></div>
+                            <div class="row"><span class="label">Diskon</span><span id="discount">Rp 0</span></div>
+                            <div class="row total"><span class="label">Total</span><span id="total">Rp 0</span></div>
+                        </div>
+                        <div class="cart-actions">
+                            <div class="payment-row">
+                                <select id="paymentMethod" class="form-control">
+                                    <option value="cash">Tunai (Cash)</option>
+                                    <option value="qris">QRIS</option>
+                                </select>
+                                <select id="tableSelect" class="form-control">
+                                    <option value="">Pilih Meja</option>
+                                </select>
+                            </div>
+                            <button class="btn btn-success" id="checkoutBtn" onclick="processCheckout()">
+                                <i class="fas fa-check"></i> Bayar
+                            </button>
+                            <button class="btn btn-outline btn-sm" onclick="clearCart()">
+                                <i class="fas fa-trash"></i> Kosongkan
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Payment -->
+    <div class="modal-overlay" id="paymentModal">
+        <div class="modal-box">
+            <div class="modal-title">Konfirmasi Pembayaran</div>
+            <div id="paymentDetail" style="margin:12px 0;font-size:14px;"></div>
+            <div class="form-group">
+                <label>Metode Pembayaran</label>
+                <span id="modalPaymentMethod" style="font-weight:600;"></span>
+            </div>
+            <div class="form-group">
+                <label>Jumlah Bayar</label>
+                <input type="number" id="paymentAmount" class="form-control" placeholder="Masukkan jumlah pembayaran" />
+            </div>
+            <div id="changeDisplay" style="font-weight:700;color:var(--primary);margin:8px 0;">Kembalian: Rp 0</div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closePaymentModal()">Batal</button>
+                <button class="btn btn-success" onclick="confirmPayment()"><i class="fas fa-check"></i> Konfirmasi</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/supabase-config.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        // ============================================================
+        // PROTECT: kasir & admin boleh akses
+        // ============================================================
+        let currentUser = requireAuth('login.html');
+        if (!currentUser) throw new Error('Unauthorized');
+        renderLayout(currentUser, 'dashboardkasir.html');
+
+        // Greeting
+        document.getElementById('greetingName').textContent = currentUser.full_name;
+
+        // ============================================================
+        // STATE
+        // ============================================================
+        let products = [];
+        let categories = [];
+        let tables = [];
+        let cart = [];
+        let selectedCategory = 'all';
+        let currentTransaction = null;
+
+        // ============================================================
+        // LOAD DATA
+        // ============================================================
+        async function loadData() {
+            try {
+                categories = await query('categories', '*', {}, { column: 'category_name', ascending: true });
+                products = await query('products', '*', { status: 'active' }, { column: 'product_name', ascending: true });
+                tables = await query('tables', '*', { status: 'available' }, { column: 'table_number', ascending: true });
+                renderCategories();
+                renderProducts();
+                renderTables();
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal memuat data', 'error');
+            }
+        }
+
+        function renderCategories() {
+            const container = document.getElementById('categoryFilter');
+            let html = `<button class="cat-btn active" data-cat="all" onclick="selectCategory('all')">Semua</button>`;
+            categories.forEach(c => {
+                html += `<button class="cat-btn" data-cat="${c.id}" onclick="selectCategory('${c.id}')">${c.category_name}</button>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('productGrid');
+            let filtered = products;
+            if (selectedCategory !== 'all') {
+                filtered = products.filter(p => p.category_id === selectedCategory);
+            }
+            if (filtered.length === 0) {
+                grid.innerHTML = `<div class="text-muted" style="padding:40px 0;text-align:center;">Tidak ada produk</div>`;
+                return;
+            }
+            let html = '';
+            filtered.forEach(p => {
+                const inCart = cart.find(c => c.product_id === p.id);
+                const qtyInCart = inCart ? inCart.quantity : 0;
+                const disabled = p.stock <= 0 || qtyInCart >= p.stock;
+                html += `
+                    <div class="product-item ${disabled ? 'disabled' : ''}" onclick="${!disabled ? `addToCart('${p.id}')` : ''}" title="${p.product_name}">
+                        <div class="p-icon">${getProductIcon(p.product_name)}</div>
+                        <div class="p-name">${p.product_name}</div>
+                        <div class="p-price">Rp ${formatNumber(p.price)}</div>
+                        <div class="p-stock">Stok: ${p.stock}</div>
+                        ${qtyInCart > 0 ? `<div style="font-size:11px;color:var(--primary);font-weight:600;">+${qtyInCart}</div>` : ''}
+                    </div>
+                `;
+            });
+            grid.innerHTML = html;
+        }
+
+        function renderTables() {
+            const sel = document.getElementById('tableSelect');
+            sel.innerHTML = `<option value="">— Pilih Meja —</option>`;
+            tables.forEach(t => {
+                sel.innerHTML += `<option value="${t.id}">Meja ${t.table_number} (${t.capacity} org)</option>`;
+            });
+        }
+
+        function getProductIcon(name) {
+            const map = {
+                'Espresso': '☕', 'Americano': '☕', 'Latte': '☕', 'Cappuccino': '☕', 'Mocha': '☕',
+                'Caramel Latte': '☕', 'Hazelnut Latte': '☕', 'Matcha Latte': '🍵', 'Chocolate': '🍫',
+                'Thai Tea': '🧋', 'Lemon Tea': '🍋', 'Green Tea': '🍵', 'Croissant': '🥐',
+                'French Fries': '🍟', 'Onion Rings': '🧅', 'Chicken Wings': '🍗', 'Cheesecake': '🍰',
+                'Brownies': '🍫', 'Donut': '🍩', 'Tiramisu': '🍰'
+            };
+            for (const [key, emoji] of Object.entries(map)) {
+                if (name.toLowerCase().includes(key.toLowerCase())) return emoji;
+            }
+            return '🧃';
+        }
+
+        function formatNumber(n) {
+            return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function selectCategory(catId) {
+            selectedCategory = catId;
+            document.querySelectorAll('.cat-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.cat === catId);
+            });
+            renderProducts();
+        }
+
+        // ============================================================
+        // CART
+        // ============================================================
+        function addToCart(productId) {
+            const product = products.find(p => p.id === productId);
+            if (!product) return;
+            if (product.stock <= 0) {
+                showToast('Stok habis', 'error');
+                return;
+            }
+            const existing = cart.find(c => c.product_id === productId);
+            if (existing) {
+                if (existing.quantity >= product.stock) {
+                    showToast('Stok tidak mencukupi', 'error');
+                    return;
+                }
+                existing.quantity += 1;
+            } else {
+                cart.push({
+                    product_id: product.id,
+                    product_name: product.product_name,
+                    price: product.price,
+                    quantity: 1,
+                    stock: product.stock,
+                });
+            }
+            renderCart();
+            renderProducts();
+            showToast(`${product.product_name} ditambahkan`, 'success');
+        }
+
+        function removeFromCart(productId) {
+            const idx = cart.findIndex(c => c.product_id === productId);
+            if (idx === -1) return;
+            if (cart[idx].quantity > 1) {
+                cart[idx].quantity -= 1;
+            } else {
+                cart.splice(idx, 1);
+            }
+            renderCart();
+            renderProducts();
+        }
+
+        function clearCart() {
+            if (cart.length === 0) return;
+            if (confirm('Kosongkan keranjang?')) {
+                cart = [];
+                renderCart();
+                renderProducts();
+                showToast('Keranjang dikosongkan', 'info');
+            }
+        }
+
+        function renderCart() {
+            const container = document.getElementById('cartItems');
+            const count = document.getElementById('cartCount');
+            const subtotalEl = document.getElementById('subtotal');
+            const taxEl = document.getElementById('tax');
+            const discountEl = document.getElementById('discount');
+            const totalEl = document.getElementById('total');
+
+            count.textContent = cart.reduce((sum, c) => sum + c.quantity, 0);
+
+            if (cart.length === 0) {
+                container.innerHTML = `<div class="empty-cart"><i class="fas fa-cart-plus"></i>Keranjang kosong</div>`;
+                subtotalEl.textContent = 'Rp 0';
+                taxEl.textContent = 'Rp 0';
+                discountEl.textContent = 'Rp 0';
+                totalEl.textContent = 'Rp 0';
+                return;
+            }
+
+            let html = '';
+            cart.forEach(c => {
+                html += `
+                    <div class="cart-item">
+                        <div class="ci-left">
+                            <span class="ci-qty">${c.quantity}x</span>
+                            <span class="ci-name">${c.product_name}</span>
+                        </div>
+                        <div>
+                            <span class="ci-price">Rp ${formatNumber(c.price * c.quantity)}</span>
+                            <span class="ci-remove" onclick="removeFromCart('${c.product_id}')">&times;</span>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+
+            const subtotal = cart.reduce((sum, c) => sum + c.price * c.quantity, 0);
+            const tax = Math.round(subtotal * 0.1);
+            const discount = 0;
+            const total = subtotal + tax - discount;
+
+            subtotalEl.textContent = `Rp ${formatNumber(subtotal)}`;
+            taxEl.textContent = `Rp ${formatNumber(tax)}`;
+            discountEl.textContent = `Rp ${formatNumber(discount)}`;
+            totalEl.textContent = `Rp ${formatNumber(total)}`;
+        }
+
+        // ============================================================
+        // CHECKOUT (sama seperti sebelumnya)
+        // ============================================================
+        function processCheckout() {
+            if (cart.length === 0) {
+                showToast('Keranjang kosong', 'error');
+                return;
+            }
+            const tableId = document.getElementById('tableSelect').value;
+            if (!tableId) {
+                showToast('Pilih meja terlebih dahulu', 'error');
+                return;
+            }
+
+            const subtotal = cart.reduce((sum, c) => sum + c.price * c.quantity, 0);
+            const tax = Math.round(subtotal * 0.1);
+            const discount = 0;
+            const total = subtotal + tax - discount;
+            const method = document.getElementById('paymentMethod').value;
+
+            const modal = document.getElementById('paymentModal');
+            const detail = document.getElementById('paymentDetail');
+            const methodSpan = document.getElementById('modalPaymentMethod');
+            const amountInput = document.getElementById('paymentAmount');
+
+            detail.innerHTML = `
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;">
+                    <span>Subtotal</span><span>Rp ${formatNumber(subtotal)}</span>
+                    <span>Pajak 10%</span><span>Rp ${formatNumber(tax)}</span>
+                    <span>Diskon</span><span>Rp ${formatNumber(discount)}</span>
+                    <span style="font-weight:700;">Total</span><span style="font-weight:700;">Rp ${formatNumber(total)}</span>
+                </div>
+            `;
+            methodSpan.textContent = method === 'cash' ? 'Tunai' : 'QRIS';
+            amountInput.value = total;
+            amountInput.min = total;
+            amountInput.step = 1000;
+            document.getElementById('changeDisplay').textContent = `Kembalian: Rp 0`;
+
+            modal.classList.add('show');
+            currentTransaction = { subtotal, tax, discount, total, payment_method: method, table_id: tableId };
+            setTimeout(() => amountInput.focus(), 200);
+        }
+
+        function closePaymentModal() {
+            document.getElementById('paymentModal').classList.remove('show');
+            currentTransaction = null;
+        }
+
+        document.getElementById('paymentAmount').addEventListener('input', function() {
+            const total = currentTransaction ? currentTransaction.total : 0;
+            const paid = parseInt(this.value) || 0;
+            const change = paid - total;
+            document.getElementById('changeDisplay').textContent = `Kembalian: Rp ${change >= 0 ? formatNumber(change) : '0 (kurang)'}`;
+            document.getElementById('changeDisplay').style.color = change >= 0 ? 'var(--primary)' : '#D32F2F';
+        });
+
+        async function confirmPayment() {
+            const amountInput = document.getElementById('paymentAmount');
+            const paid = parseInt(amountInput.value) || 0;
+            const total = currentTransaction ? currentTransaction.total : 0;
+
+            if (paid < total) {
+                showToast('Jumlah pembayaran kurang', 'error');
+                return;
+            }
+
+            const change = paid - total;
+            const method = currentTransaction.payment_method;
+            const tableId = currentTransaction.table_id;
+
+            try {
+                const now = new Date();
+                const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+                const count = (await query('transactions', 'id', {}, { column: 'created_at', ascending: false })).length || 0;
+                const invoice = `INV-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+
+                const txData = {
+                    invoice_number: invoice,
+                    user_id: currentUser.id,
+                    table_id: tableId,
+                    subtotal: currentTransaction.subtotal,
+                    tax: currentTransaction.tax,
+                    discount: currentTransaction.discount,
+                    total: currentTransaction.total,
+                    payment_method: method,
+                    payment_amount: paid,
+                    change_amount: change,
+                    status: 'paid',
+                    transaction_date: new Date().toISOString(),
+                };
+                const txResult = await insert('transactions', txData);
+                const txId = txResult[0].id;
+
+                for (const item of cart) {
+                    await insert('transaction_details', {
+                        transaction_id: txId,
+                        product_id: item.product_id,
+                        quantity: item.quantity,
+                        price: item.price,
+                        subtotal: item.price * item.quantity,
+                    });
+                    const product = products.find(p => p.id === item.product_id);
+                    if (product) {
+                        const oldStock = product.stock;
+                        const newStock = oldStock - item.quantity;
+                        await update('products', { id: item.product_id }, { stock: newStock });
+                        await insert('stock_histories', {
+                            product_id: item.product_id,
+                            stock_before: oldStock,
+                            stock_after: newStock,
+                            stock_in: 0,
+                            stock_out: item.quantity,
+                            note: `Penjualan ${item.quantity} unit via POS`,
+                        });
+                        product.stock = newStock;
+                    }
+                }
+
+                await logActivity(currentUser.id, 'Transaksi', `Membuat transaksi ${invoice}`);
+                await update('tables', { id: tableId }, { status: 'occupied' });
+
+                showToast(`Transaksi ${invoice} berhasil! Kembalian: Rp ${formatNumber(change)}`, 'success');
+
+                cart = [];
+                renderCart();
+                renderProducts();
+                closePaymentModal();
+                tables = await query('tables', '*', { status: 'available' }, { column: 'table_number', ascending: true });
+                renderTables();
+
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal memproses transaksi: ' + e.message, 'error');
+            }
+        }
+
+        // ============================================================
+        // INIT
+        // ============================================================
+        loadData();
+    </script>
+</body>
+</html>

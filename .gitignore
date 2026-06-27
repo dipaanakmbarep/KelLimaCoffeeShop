@@ -1,0 +1,31 @@
+/js/
+# Folder build dan output
+/build/
+/dist/
+/out/
+
+# File konfigurasi IDE
+*.class
+*.jar
+*.war
+*.ear
+*.iml
+*.log
+
+# NetBeans specific
+nbproject/private/
+nbbuild/
+nbdist/
+nbactions.xml
+nb-configuration.xml
+
+# VS Code specific
+.vscode/
+
+# Sistem operasi
+.DS_Store
+Thumbs.db
+
+# Environment dan kredensial
+*.env
+db.properties

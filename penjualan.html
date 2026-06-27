@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Laporan Penjualan - CoffeeShop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    
+    <!-- CDN untuk PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <aside class="sidebar" id="sidebar"></aside>
+        <div class="main-content">
+            <header class="topbar" id="topbar"></header>
+            <div class="page-content">
+                <div class="stock-header">
+                    <h3 style="font-size:20px;font-weight:700;color:var(--primary-dark);">
+                        <i class="fas fa-file-invoice-dollar"></i> Laporan Penjualan
+                    </h3>
+                    <div class="search-box" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                        <input type="date" id="filterDateFrom" class="form-control" style="width:150px;" />
+                        <span style="color:var(--text-light);">s.d.</span>
+                        <input type="date" id="filterDateTo" class="form-control" style="width:150px;" />
+                        <select id="filterStatus" class="form-control" style="width:120px;">
+                            <option value="">Semua Status</option>
+                            <option value="paid">Lunas</option>
+                            <option value="pending">Pending</option>
+                            <option value="cancelled">Batal</option>
+                        </select>
+                        <button class="btn btn-primary" onclick="loadSales()">
+                            <i class="fas fa-search"></i> Tampilkan
+                        </button>
+                        <button class="btn btn-secondary" onclick="resetFilters()">
+                            <i class="fas fa-undo"></i> Reset
+                        </button>
+
+                        <!-- DROPDOWN EXPORT -->
+                        <div class="dropdown" style="display:inline-block; position:relative;">
+                            <button class="btn btn-secondary" onclick="toggleExportDropdown()" style="border-radius: var(--radius-sm);">
+                                <i class="fas fa-file-export"></i> Export
+                            </button>
+                            <div id="exportDropdown" style="display:none; position:absolute; right:0; top:100%; background:white; border-radius:8px; box-shadow:var(--shadow-hover); min-width:140px; z-index:50; padding:6px 0; margin-top:4px; border:1px solid #eee;">
+                                <button onclick="exportPDF()" style="display:flex; align-items:center; gap:10px; padding:10px 18px; width:100%; border:none; background:none; cursor:pointer; font-family:var(--font); font-size:14px; transition:0.2s;">
+                                    <i class="fas fa-file-pdf" style="color:#d32f2f; font-size:16px;"></i> Export PDF
+                                </button>
+                                <button onclick="exportCSV()" style="display:flex; align-items:center; gap:10px; padding:10px 18px; width:100%; border:none; background:none; cursor:pointer; font-family:var(--font); font-size:14px; transition:0.2s;">
+                                    <i class="fas fa-file-csv" style="color:#2E7D32; font-size:16px;"></i> Export CSV
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Summary -->
+                <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:20px;">
+                    <div class="stat-card green">
+                        <div class="stat-label">Total Penjualan</div>
+                        <div class="stat-value" id="reportTotalSales">Rp 0</div>
+                    </div>
+                    <div class="stat-card gold">
+                        <div class="stat-label">Jumlah Transaksi</div>
+                        <div class="stat-value" id="reportTotalTx">0</div>
+                    </div>
+                    <div class="stat-card blue">
+                        <div class="stat-label">Rata-rata per Transaksi</div>
+                        <div class="stat-value" id="reportAvgTx">Rp 0</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="table-wrap" style="max-height:500px;overflow-y:auto;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Invoice</th>
+                                    <th>Tanggal</th>
+                                    <th>Kasir</th>
+                                    <th>Meja</th>
+                                    <th>Total</th>
+                                    <th>Metode</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="salesTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/supabase-config.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        // ============================================================
+        // PROTECT: admin & kasir boleh akses
+        // ============================================================
+        const user = requireAuth('login.html');
+        if (!user) throw new Error('Unauthorized');
+        renderLayout(user, 'penjualan.html');
+
+        // ============================================================
+        // STATE
+        // ============================================================
+        let currentSalesData = [];
+
+        // ============================================================
+        // TOGGLE EXPORT DROPDOWN
+        // ============================================================
+        function toggleExportDropdown() {
+            const dropdown = document.getElementById('exportDropdown');
+            dropdown.style.display = dropdown.style.display === 'block' ? 'none' : 'block';
+        }
+
+        // Tutup dropdown jika klik di luar
+        document.addEventListener('click', function(e) {
+            const dropdown = document.getElementById('exportDropdown');
+            const btn = e.target.closest('.dropdown');
+            if (!btn && dropdown) {
+                dropdown.style.display = 'none';
+            }
+        });
+
+        // ============================================================
+        // LOAD SALES menggunakan view v_sales_report
+        // ============================================================
+        async function loadSales() {
+            try {
+                const dateFrom = document.getElementById('filterDateFrom').value;
+                const dateTo = document.getElementById('filterDateTo').value;
+                const status = document.getElementById('filterStatus').value;
+
+                let filters = {};
+                if (status) filters.status = status;
+                if (dateFrom) filters.tanggal = { operator: 'gte', value: dateFrom };
+                if (dateTo) filters.tanggal = { operator: 'lte', value: dateTo + 'T23:59:59' };
+
+                // Gunakan view v_sales_report
+                const data = await query('v_sales_report', '*', filters, { column: 'tanggal', ascending: false });
+                currentSalesData = data; // Simpan untuk ekspor
+
+                const tbody = document.getElementById('salesTableBody');
+                if (!data || data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">Tidak ada transaksi</td></tr>';
+                    document.getElementById('reportTotalSales').textContent = 'Rp 0';
+                    document.getElementById('reportTotalTx').textContent = '0';
+                    document.getElementById('reportAvgTx').textContent = 'Rp 0';
+                    return;
+                }
+
+                let totalSales = 0;
+                let paidCount = 0;
+                tbody.innerHTML = data.map(t => {
+                    const isPaid = t.status === 'paid';
+                    if (isPaid) {
+                        totalSales += t.total;
+                        paidCount++;
+                    }
+                    const statusBadge = {
+                        'paid': 'badge-success',
+                        'pending': 'badge-warning',
+                        'cancelled': 'badge-danger',
+                    } [t.status] || 'badge-info';
+                    const statusLabel = {
+                        'paid': 'Lunas',
+                        'pending': 'Pending',
+                        'cancelled': 'Batal',
+                    } [t.status] || t.status;
+                    const methodLabel = t.metode_pembayaran === 'cash' ? 'Tunai' : 'QRIS';
+                    const date = new Date(t.tanggal).toLocaleString('id-ID', {
+                        day: '2-digit', month: 'short', year: 'numeric',
+                        hour: '2-digit', minute: '2-digit'
+                    });
+                    return `
+                        <tr>
+                            <td><strong>${t.invoice}</strong></td>
+                            <td>${date}</td>
+                            <td>${t.kasir || '-'}</td>
+                            <td>${t.nomor_meja ? 'Meja ' + t.nomor_meja : '-'}</td>
+                            <td>Rp ${formatNumber(t.total)}</td>
+                            <td>${methodLabel}</td>
+                            <td><span class="badge ${statusBadge}">${statusLabel}</span></td>
+                        </tr>
+                    `;
+                }).join('');
+
+                document.getElementById('reportTotalSales').textContent = 'Rp ' + formatNumber(totalSales);
+                document.getElementById('reportTotalTx').textContent = paidCount;
+                const avg = paidCount > 0 ? Math.round(totalSales / paidCount) : 0;
+                document.getElementById('reportAvgTx').textContent = 'Rp ' + formatNumber(avg);
+
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal memuat laporan', 'error');
+            }
+        }
+
+        function resetFilters() {
+            document.getElementById('filterDateFrom').value = '';
+            document.getElementById('filterDateTo').value = '';
+            document.getElementById('filterStatus').value = '';
+            loadSales();
+        }
+
+        function formatNumber(n) {
+            return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        // ============================================================
+        // EKSPOR CSV
+        // ============================================================
+        function exportCSV() {
+            if (!currentSalesData || currentSalesData.length === 0) {
+                showToast('Tidak ada data untuk diekspor', 'error');
+                return;
+            }
+
+            const headers = ['Invoice', 'Tanggal', 'Kasir', 'Meja', 'Total', 'Metode', 'Status'];
+            let csv = headers.join(',') + '\n';
+
+            currentSalesData.forEach(row => {
+                const date = new Date(row.tanggal).toLocaleString('id-ID');
+                const method = row.metode_pembayaran === 'cash' ? 'Tunai' : 'QRIS';
+                const statusMap = { 'paid': 'Lunas', 'pending': 'Pending', 'cancelled': 'Batal' };
+                const status = statusMap[row.status] || row.status;
+                const values = [
+                    `"${row.invoice}"`,
+                    `"${date}"`,
+                    `"${row.kasir || '-'}"`,
+                    `"${row.nomor_meja ? 'Meja ' + row.nomor_meja : '-'}"`,
+                    `"Rp ${formatNumber(row.total)}"`,
+                    `"${method}"`,
+                    `"${status}"`
+                ];
+                csv += values.join(',') + '\n';
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Laporan_Penjualan_${new Date().toISOString().slice(0,10)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            document.getElementById('exportDropdown').style.display = 'none';
+            showToast('CSV berhasil diunduh', 'success');
+        }
+
+        // ============================================================
+        // EKSPOR PDF
+        // ============================================================
+        function exportPDF() {
+            if (!currentSalesData || currentSalesData.length === 0) {
+                showToast('Tidak ada data untuk diekspor', 'error');
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('landscape', 'mm', 'a4');
+            
+            // Header PDF
+            doc.setFontSize(18);
+            doc.setTextColor(62, 39, 35); // primary-dark
+            doc.text('Laporan Penjualan CoffeeShop', 14, 22);
+            
+            doc.setFontSize(10);
+            doc.setTextColor(100, 100, 100);
+            const dateFrom = document.getElementById('filterDateFrom').value || 'Awal';
+            const dateTo = document.getElementById('filterDateTo').value || 'Sekarang';
+            doc.text(`Periode: ${dateFrom} s.d. ${dateTo}`, 14, 30);
+            
+            // Generate waktu cetak
+            const now = new Date().toLocaleString('id-ID');
+            doc.text(`Dicetak: ${now}`, 14, 36);
+
+            // Mapping data ke rows
+            const rows = currentSalesData.map(row => {
+                const date = new Date(row.tanggal).toLocaleString('id-ID');
+                const method = row.metode_pembayaran === 'cash' ? 'Tunai' : 'QRIS';
+                const statusMap = { 'paid': 'Lunas', 'pending': 'Pending', 'cancelled': 'Batal' };
+                const status = statusMap[row.status] || row.status;
+                return [
+                    row.invoice,
+                    date,
+                    row.kasir || '-',
+                    row.nomor_meja ? 'Meja ' + row.nomor_meja : '-',
+                    `Rp ${formatNumber(row.total)}`,
+                    method,
+                    status
+                ];
+            });
+
+            // AutoTable
+            doc.autoTable({
+                head: [['Invoice', 'Tanggal', 'Kasir', 'Meja', 'Total', 'Metode', 'Status']],
+                body: rows,
+                startY: 42,
+                theme: 'striped',
+                headStyles: { 
+                    fillColor: [111, 78, 55], 
+                    textColor: [255, 255, 255], 
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { 
+                    fontSize: 8, 
+                    cellPadding: 2,
+                    valign: 'middle'
+                },
+                columnStyles: {
+                    0: { cellWidth: 28, halign: 'left' },
+                    1: { cellWidth: 35, halign: 'center' },
+                    2: { cellWidth: 25, halign: 'left' },
+                    3: { cellWidth: 20, halign: 'center' },
+                    4: { cellWidth: 30, halign: 'right' },
+                    5: { cellWidth: 20, halign: 'center' },
+                    6: { cellWidth: 25, halign: 'center' }
+                }
+            });
+
+            doc.save(`Laporan_Penjualan_${new Date().toISOString().slice(0,10)}.pdf`);
+            document.getElementById('exportDropdown').style.display = 'none';
+            showToast('PDF berhasil diunduh', 'success');
+        }
+
+        // ============================================================
+        // INIT (default 7 hari terakhir)
+        // ============================================================
+        (function() {
+            const now = new Date();
+            const sevenDaysAgo = new Date(now);
+            sevenDaysAgo.setDate(now.getDate() - 7);
+            document.getElementById('filterDateFrom').value = sevenDaysAgo.toISOString().slice(0, 10);
+            document.getElementById('filterDateTo').value = now.toISOString().slice(0, 10);
+            loadSales();
+        })();
+    </script>
+</body>
+</html>

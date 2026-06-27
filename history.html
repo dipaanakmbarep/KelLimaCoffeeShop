@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Activity Log - CoffeeShop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <aside class="sidebar" id="sidebar"></aside>
+        <div class="main-content">
+            <header class="topbar" id="topbar"></header>
+            <div class="page-content">
+                <div class="stock-header">
+                    <h3 style="font-size:20px;font-weight:700;color:var(--primary-dark);">
+                        <i class="fas fa-history"></i> Activity Log
+                    </h3>
+                    <div class="search-box">
+                        <select id="filterUser" class="form-control" style="min-width:140px;" onchange="loadLogs()">
+                            <option value="">Semua User</option>
+                        </select>
+                        <select id="filterActivity" class="form-control" style="min-width:140px;" onchange="loadLogs()">
+                            <option value="">Semua Aktivitas</option>
+                            <option value="Login">Login</option>
+                            <option value="Logout">Logout</option>
+                            <option value="Transaksi">Transaksi</option>
+                            <option value="Update Stok">Update Stok</option>
+                        </select>
+                        <button class="btn btn-primary" onclick="loadLogs()">
+                            <i class="fas fa-filter"></i> Filter
+                        </button>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="table-wrap" style="max-height:600px;overflow-y:auto;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Waktu</th>
+                                    <th>User</th>
+                                    <th>Aktivitas</th>
+                                    <th>Deskripsi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/supabase-config.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        // ============================================================
+        // PROTECT: hanya admin
+        // ============================================================
+        const user = requireRole('admin', 'login.html');
+        if (!user) throw new Error('Unauthorized');
+        renderLayout(user, 'history.html');
+
+        let usersList = [];
+
+        // ============================================================
+        // LOAD
+        // ============================================================
+        async function loadUsers() {
+            try {
+                usersList = await query('users', 'id,username,full_name');
+                const sel = document.getElementById('filterUser');
+                sel.innerHTML = `<option value="">Semua User</option>`;
+                usersList.forEach(u => {
+                    sel.innerHTML += `<option value="${u.id}">${u.full_name} (${u.username})</option>`;
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadLogs() {
+            try {
+                const userId = document.getElementById('filterUser').value;
+                const activity = document.getElementById('filterActivity').value;
+
+                let filters = {};
+                if (userId) filters.user_id = userId;
+                if (activity) filters.activity = activity;
+
+                // Query dengan join menggunakan select nested
+                const { data, error } = await supabaseClient
+                    .from('activity_logs')
+                    .select(`
+                        id,
+                        activity,
+                        description,
+                        created_at,
+                        users ( id, full_name, username )
+                    `)
+                    .order('created_at', { ascending: false });
+
+                if (error) throw error;
+
+                // Filter manual jika perlu (karena filter tidak bisa langsung di nested)
+                let logs = data || [];
+                if (userId) {
+                    logs = logs.filter(log => log.users?.id === userId);
+                }
+                if (activity) {
+                    logs = logs.filter(log => log.activity === activity);
+                }
+
+                const tbody = document.getElementById('logTableBody');
+                if (logs.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">Belum ada aktivitas</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = logs.map(log => {
+                    const time = new Date(log.created_at).toLocaleString('id-ID', {
+                        day: '2-digit', month: 'short', year: 'numeric',
+                        hour: '2-digit', minute: '2-digit'
+                    });
+                    const badge = {
+                        'Login': 'badge-success',
+                        'Logout': 'badge-warning',
+                        'Transaksi': 'badge-primary',
+                        'Update Stok': 'badge-info',
+                    } [log.activity] || 'badge-info';
+                    const fullName = log.users?.full_name || '-';
+                    const username = log.users?.username || '';
+                    return `
+                        <tr>
+                            <td style="white-space:nowrap;">${time}</td>
+                            <td><strong>${fullName}</strong> <span style="color:var(--text-light);font-size:12px;">@${username}</span></td>
+                            <td><span class="badge ${badge}">${log.activity}</span></td>
+                            <td>${log.description || '-'}</td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal memuat log', 'error');
+            }
+        }
+
+        // ============================================================
+        // INIT
+        // ============================================================
+        loadUsers().then(() => loadLogs());
+    </script>
+</body>
+</html>

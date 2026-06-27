@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manajemen Stok - CoffeeShop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <aside class="sidebar" id="sidebar"></aside>
+        <div class="main-content">
+            <header class="topbar" id="topbar"></header>
+            <div class="page-content">
+                <div class="stock-header">
+                    <h3 style="font-size:20px;font-weight:700;color:var(--primary-dark);">
+                        <i class="fas fa-boxes"></i> Manajemen Stok
+                    </h3>
+                    <div class="search-box">
+                        <input type="text" id="searchStock" placeholder="Cari produk..." oninput="filterStock()" />
+                        <button class="btn btn-primary" onclick="refreshStock()">
+                            <i class="fas fa-sync"></i> Refresh
+                        </button>
+                        <button class="btn btn-success" onclick="openAddProduct()">
+                            <i class="fas fa-plus"></i> Tambah Produk
+                        </button>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Produk</th>
+                                    <th>Kategori</th>
+                                    <th>Harga</th>
+                                    <th>Stok</th>
+                                    <th>Status</th>
+                                    <th>Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="stockTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Tambah/Edit Produk -->
+    <div class="modal-overlay" id="productModal">
+        <div class="modal-box">
+            <div class="modal-title" id="productModalTitle">Tambah Produk</div>
+            <form id="productForm" onsubmit="saveProduct(event)">
+                <input type="hidden" id="editProductId" />
+                <div class="form-group">
+                    <label>Nama Produk</label>
+                    <input type="text" id="productName" class="form-control" required />
+                </div>
+                <div class="form-group">
+                    <label>Kategori</label>
+                    <select id="productCategory" class="form-control" required></select>
+                </div>
+                <div class="form-group">
+                    <label>Harga</label>
+                    <input type="number" id="productPrice" class="form-control" min="0" step="1000" required />
+                </div>
+                <div class="form-group">
+                    <label>Stok Awal</label>
+                    <input type="number" id="productStock" class="form-control" min="0" value="0" required />
+                </div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select id="productStatus" class="form-control">
+                        <option value="active">Aktif</option>
+                        <option value="inactive">Nonaktif</option>
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeProductModal()">Batal</button>
+                    <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Simpan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Restock -->
+    <div class="modal-overlay" id="restockModal">
+        <div class="modal-box">
+            <div class="modal-title"><i class="fas fa-plus-circle"></i> Tambah Stok</div>
+            <div id="restockInfo" style="margin-bottom:12px;font-size:14px;"></div>
+            <div class="form-group">
+                <label>Jumlah Tambahan</label>
+                <input type="number" id="restockQty" class="form-control" min="1" value="10" />
+            </div>
+            <div class="form-group">
+                <label>Catatan (opsional)</label>
+                <input type="text" id="restockNote" class="form-control" placeholder="Misal: Restock bulanan" />
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeRestockModal()">Batal</button>
+                <button class="btn btn-success" onclick="confirmRestock()"><i class="fas fa-check"></i> Tambah</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/supabase-config.js"></script>
+    <script src="js/auth.js"></script>
+    <script>
+        // ============================================================
+        // PROTECT: admin & kasir boleh akses
+        // ============================================================
+        const user = requireAuth('login.html');
+        if (!user) throw new Error('Unauthorized');
+        renderLayout(user, 'stok.html');
+
+        let stockProducts = [];
+        let categories = [];
+        let restockTarget = null;
+
+        // ============================================================
+        // LOAD DATA
+        // ============================================================
+        async function loadCategories() {
+            try {
+                categories = await query('categories', 'id,category_name', {}, { column: 'category_name', ascending: true });
+                const sel = document.getElementById('productCategory');
+                sel.innerHTML = categories.map(c => `<option value="${c.id}">${c.category_name}</option>`).join('');
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadStock() {
+            try {
+                // Gunakan select dengan nested relation untuk join categories
+                const { data, error } = await supabaseClient
+                    .from('products')
+                    .select(`
+                        id,
+                        product_name,
+                        price,
+                        stock,
+                        status,
+                        category_id,
+                        categories ( category_name )
+                    `)
+                    .order('product_name');
+                if (error) throw error;
+                stockProducts = data.map(p => ({
+                    ...p,
+                    category_name: p.categories ? p.categories.category_name : '-'
+                }));
+                renderStock();
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal memuat stok', 'error');
+            }
+        }
+
+        function renderStock() {
+            const search = document.getElementById('searchStock')?.value?.toLowerCase() || '';
+            const filtered = stockProducts.filter(p =>
+                p.product_name.toLowerCase().includes(search) ||
+                p.category_name.toLowerCase().includes(search)
+            );
+            const tbody = document.getElementById('stockTableBody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-muted text-center">Tidak ada produk</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(p => {
+                const stockClass = p.stock <= 5 ? 'stock-low' : p.stock <= 20 ? 'stock-ok' : 'stock-full';
+                const badge = p.status === 'active' ? 'badge-success' : 'badge-danger';
+                const statusText = p.status === 'active' ? 'Aktif' : 'Nonaktif';
+                return `
+                    <tr>
+                        <td><strong>${p.product_name}</strong></td>
+                        <td>${p.category_name}</td>
+                        <td>Rp ${formatNumber(p.price)}</td>
+                        <td><span class="${stockClass}">${p.stock}</span></td>
+                        <td><span class="badge ${badge}">${statusText}</span></td>
+                        <td>
+                            <button class="btn btn-primary btn-sm" onclick="openRestock('${p.id}')">
+                                <i class="fas fa-plus"></i> Tambah Stok
+                            </button>
+                            <button class="btn btn-secondary btn-sm" onclick="openEditProduct('${p.id}')">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function filterStock() {
+            renderStock();
+        }
+
+        function refreshStock() {
+            loadStock();
+            showToast('Data stok diperbarui', 'info');
+        }
+
+        function formatNumber(n) {
+            return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        // ============================================================
+        // CRUD PRODUK
+        // ============================================================
+        async function openAddProduct() {
+            document.getElementById('editProductId').value = '';
+            document.getElementById('productModalTitle').textContent = 'Tambah Produk';
+            document.getElementById('productName').value = '';
+            document.getElementById('productPrice').value = '';
+            document.getElementById('productStock').value = '0';
+            document.getElementById('productStatus').value = 'active';
+            await loadCategories();
+            document.getElementById('productModal').classList.add('show');
+        }
+
+        async function openEditProduct(productId) {
+            const product = stockProducts.find(p => p.id === productId);
+            if (!product) return;
+            document.getElementById('editProductId').value = productId;
+            document.getElementById('productModalTitle').textContent = 'Edit Produk';
+            document.getElementById('productName').value = product.product_name;
+            document.getElementById('productPrice').value = product.price;
+            document.getElementById('productStock').value = product.stock;
+            document.getElementById('productStatus').value = product.status;
+            await loadCategories();
+            document.getElementById('productCategory').value = product.category_id;
+            document.getElementById('productModal').classList.add('show');
+        }
+
+        function closeProductModal() {
+            document.getElementById('productModal').classList.remove('show');
+        }
+
+        async function saveProduct(e) {
+            e.preventDefault();
+            const id = document.getElementById('editProductId').value;
+            const name = document.getElementById('productName').value.trim();
+            const categoryId = document.getElementById('productCategory').value;
+            const price = parseInt(document.getElementById('productPrice').value) || 0;
+            const stock = parseInt(document.getElementById('productStock').value) || 0;
+            const status = document.getElementById('productStatus').value;
+
+            if (!name || !categoryId || price <= 0) {
+                showToast('Lengkapi data dengan benar', 'error');
+                return;
+            }
+
+            try {
+                if (id) {
+                    // Edit
+                    await update('products', { id }, {
+                        product_name: name,
+                        category_id: categoryId,
+                        price: price,
+                        stock: stock,
+                        status: status,
+                    });
+                    await logActivity(user.id, 'Update Stok', `Edit produk ${name}`);
+                    showToast('Produk berhasil diperbarui', 'success');
+                } else {
+                    // Tambah
+                    const newProduct = {
+                        product_code: `PD${String(Date.now()).slice(-6)}`,
+                        product_name: name,
+                        category_id: categoryId,
+                        price: price,
+                        stock: stock,
+                        status: status,
+                        description: '',
+                        image_url: null,
+                    };
+                    await insert('products', newProduct);
+                    await logActivity(user.id, 'Update Stok', `Tambah produk ${name}`);
+                    showToast('Produk berhasil ditambahkan', 'success');
+                }
+                closeProductModal();
+                loadStock();
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal menyimpan produk: ' + e.message, 'error');
+            }
+        }
+
+        async function deleteProduct(productId) {
+            if (!confirm('Yakin ingin menghapus produk ini?')) return;
+            try {
+                const product = stockProducts.find(p => p.id === productId);
+                await remove('products', { id: productId });
+                await logActivity(user.id, 'Update Stok', `Hapus produk ${product?.product_name || ''}`);
+                showToast('Produk berhasil dihapus', 'success');
+                loadStock();
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal menghapus produk: ' + e.message, 'error');
+            }
+        }
+
+        // ============================================================
+        // RESTOCK
+        // ============================================================
+        function openRestock(productId) {
+            const product = stockProducts.find(p => p.id === productId);
+            if (!product) return;
+            restockTarget = product;
+            document.getElementById('restockInfo').innerHTML = `
+                <strong>${product.product_name}</strong><br />
+                Stok saat ini: <strong>${product.stock}</strong>
+            `;
+            document.getElementById('restockQty').value = 10;
+            document.getElementById('restockNote').value = '';
+            document.getElementById('restockModal').classList.add('show');
+        }
+
+        function closeRestockModal() {
+            document.getElementById('restockModal').classList.remove('show');
+            restockTarget = null;
+        }
+
+        async function confirmRestock() {
+            if (!restockTarget) return;
+            const qty = parseInt(document.getElementById('restockQty').value) || 0;
+            if (qty <= 0) {
+                showToast('Jumlah harus lebih dari 0', 'error');
+                return;
+            }
+            const note = document.getElementById('restockNote').value.trim() || `Restock ${qty} unit`;
+
+            try {
+                const oldStock = restockTarget.stock;
+                const newStock = oldStock + qty;
+
+                await update('products', { id: restockTarget.id }, { stock: newStock });
+                await insert('stock_histories', {
+                    product_id: restockTarget.id,
+                    stock_before: oldStock,
+                    stock_after: newStock,
+                    stock_in: qty,
+                    stock_out: 0,
+                    note: note,
+                });
+                await logActivity(user.id, 'Update Stok', `Restock ${restockTarget.product_name} +${qty} unit`);
+
+                restockTarget.stock = newStock;
+                renderStock();
+                closeRestockModal();
+                showToast(`Stok ${restockTarget.product_name} berhasil ditambah ${qty} unit`, 'success');
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal menambah stok: ' + e.message, 'error');
+            }
+        }
+
+        // ============================================================
+        // INIT
+        // ============================================================
+        loadStock();
+    </script>
+</body>
+</html>
