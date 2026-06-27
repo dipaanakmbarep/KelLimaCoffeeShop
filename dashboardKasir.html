@@ -120,19 +120,114 @@
         let currentTransaction = null;
 
         // ============================================================
+        // HELPER FUNCTIONS (untuk menghindari duplikasi kode)
+        // ============================================================
+        function formatNumber(n) {
+            return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function getProductIcon(name) {
+            const map = {
+                'Espresso': '☕', 'Americano': '☕', 'Latte': '☕', 'Cappuccino': '☕', 'Mocha': '☕',
+                'Caramel Latte': '☕', 'Hazelnut Latte': '☕', 'Matcha Latte': '🍵', 'Chocolate': '🍫',
+                'Thai Tea': '🧋', 'Lemon Tea': '🍋', 'Green Tea': '🍵', 'Croissant': '🥐',
+                'French Fries': '🍟', 'Onion Rings': '🧅', 'Chicken Wings': '🍗', 'Cheesecake': '🍰',
+                'Brownies': '🍫', 'Donut': '🍩', 'Tiramisu': '🍰'
+            };
+            for (const [key, emoji] of Object.entries(map)) {
+                if (name.toLowerCase().includes(key.toLowerCase())) return emoji;
+            }
+            return '🧃';
+        }
+
+        /**
+         * Generate invoice number unik dengan format INV-YYYYMMDD-XXXX
+         * Dilengkapi dengan pengecekan duplikat untuk menghindari error constraint.
+         */
+        async function generateUniqueInvoice() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const dateStr = `${year}${month}${day}`;
+
+            let counter = 1;
+            let invoice = `INV-${dateStr}-${String(counter).padStart(4, '0')}`;
+
+            // Cek apakah invoice sudah ada di database
+            let exists = true;
+            while (exists) {
+                const { data, error } = await supabase
+                    .from('transactions')
+                    .select('invoice_number')
+                    .eq('invoice_number', invoice)
+                    .maybeSingle();
+
+                if (error) {
+                    console.error('Error checking invoice existence:', error);
+                    // Jika error, kita tetap lanjut dengan invoice yang sudah dibuat
+                    // Tapi lebih baik throw error
+                    throw new Error('Gagal memeriksa invoice: ' + error.message);
+                }
+
+                if (!data) {
+                    exists = false;
+                } else {
+                    counter++;
+                    invoice = `INV-${dateStr}-${String(counter).padStart(4, '0')}`;
+                    // Batasi loop untuk keamanan
+                    if (counter > 9999) {
+                        throw new Error('Tidak dapat menghasilkan invoice unik, coba lagi nanti.');
+                    }
+                }
+            }
+            return invoice;
+        }
+
+        // ============================================================
+        // QUERY WRAPPER (diasumsikan supabase sudah di-global)
+        // ============================================================
+        // Pastikan supabase sudah diinisialisasi di supabase-config.js
+        // Kita gunakan fungsi yang sama dengan yang ada di file lain
+        // Karena di sini kita menggunakan supabase langsung.
+
+        // ============================================================
         // LOAD DATA
         // ============================================================
         async function loadData() {
             try {
-                categories = await query('categories', '*', {}, { column: 'category_name', ascending: true });
-                products = await query('products', '*', { status: 'active' }, { column: 'product_name', ascending: true });
-                tables = await query('tables', '*', { status: 'available' }, { column: 'table_number', ascending: true });
+                // Ambil kategori
+                const { data: catData, error: catErr } = await supabase
+                    .from('categories')
+                    .select('*')
+                    .order('category_name', { ascending: true });
+                if (catErr) throw catErr;
+                categories = catData || [];
+
+                // Ambil produk aktif
+                const { data: prodData, error: prodErr } = await supabase
+                    .from('products')
+                    .select('*')
+                    .eq('status', 'active')
+                    .order('product_name', { ascending: true });
+                if (prodErr) throw prodErr;
+                products = prodData || [];
+
+                // Ambil meja yang tersedia
+                const { data: tableData, error: tableErr } = await supabase
+                    .from('tables')
+                    .select('*')
+                    .eq('status', 'available')
+                    .order('table_number', { ascending: true });
+                if (tableErr) throw tableErr;
+                tables = tableData || [];
+
                 renderCategories();
                 renderProducts();
                 renderTables();
             } catch (e) {
                 console.error(e);
-                showToast('Gagal memuat data', 'error');
+                showToast('Gagal memuat data: ' + e.message, 'error');
             }
         }
 
@@ -179,24 +274,6 @@
             tables.forEach(t => {
                 sel.innerHTML += `<option value="${t.id}">Meja ${t.table_number} (${t.capacity} org)</option>`;
             });
-        }
-
-        function getProductIcon(name) {
-            const map = {
-                'Espresso': '☕', 'Americano': '☕', 'Latte': '☕', 'Cappuccino': '☕', 'Mocha': '☕',
-                'Caramel Latte': '☕', 'Hazelnut Latte': '☕', 'Matcha Latte': '🍵', 'Chocolate': '🍫',
-                'Thai Tea': '🧋', 'Lemon Tea': '🍋', 'Green Tea': '🍵', 'Croissant': '🥐',
-                'French Fries': '🍟', 'Onion Rings': '🧅', 'Chicken Wings': '🍗', 'Cheesecake': '🍰',
-                'Brownies': '🍫', 'Donut': '🍩', 'Tiramisu': '🍰'
-            };
-            for (const [key, emoji] of Object.entries(map)) {
-                if (name.toLowerCase().includes(key.toLowerCase())) return emoji;
-            }
-            return '🧃';
-        }
-
-        function formatNumber(n) {
-            return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         }
 
         function selectCategory(catId) {
@@ -308,7 +385,7 @@
         }
 
         // ============================================================
-        // CHECKOUT (sama seperti sebelumnya)
+        // CHECKOUT
         // ============================================================
         function processCheckout() {
             if (cart.length === 0) {
@@ -379,11 +456,10 @@
             const tableId = currentTransaction.table_id;
 
             try {
-                const now = new Date();
-                const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-                const count = (await query('transactions', 'id', {}, { column: 'created_at', ascending: false })).length || 0;
-                const invoice = `INV-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+                // 1. Generate invoice number unik (dengan pengecekan duplikat)
+                const invoice = await generateUniqueInvoice();
 
+                // 2. Insert transaksi utama
                 const txData = {
                     invoice_number: invoice,
                     user_id: currentUser.id,
@@ -398,46 +474,116 @@
                     status: 'paid',
                     transaction_date: new Date().toISOString(),
                 };
-                const txResult = await insert('transactions', txData);
+
+                const { data: txResult, error: txErr } = await supabase
+                    .from('transactions')
+                    .insert(txData)
+                    .select();
+
+                if (txErr) {
+                    // Jika error karena duplicate key (mungkin terjadi race condition)
+                    if (txErr.code === '23505') {
+                        // coba generate ulang invoice (maksimal 3 kali)
+                        let retry = 0;
+                        let success = false;
+                        while (retry < 3 && !success) {
+                            const newInvoice = await generateUniqueInvoice();
+                            txData.invoice_number = newInvoice;
+                            const { data: retryData, error: retryErr } = await supabase
+                                .from('transactions')
+                                .insert(txData)
+                                .select();
+                            if (!retryErr) {
+                                txResult = retryData;
+                                success = true;
+                                break;
+                            }
+                            retry++;
+                        }
+                        if (!success) {
+                            throw new Error('Gagal membuat invoice setelah beberapa percobaan. Silakan coba lagi.');
+                        }
+                    } else {
+                        throw txErr;
+                    }
+                }
+
                 const txId = txResult[0].id;
 
+                // 3. Insert detail transaksi & update stok
                 for (const item of cart) {
-                    await insert('transaction_details', {
-                        transaction_id: txId,
-                        product_id: item.product_id,
-                        quantity: item.quantity,
-                        price: item.price,
-                        subtotal: item.price * item.quantity,
-                    });
+                    // Insert detail
+                    const { error: detErr } = await supabase
+                        .from('transaction_details')
+                        .insert({
+                            transaction_id: txId,
+                            product_id: item.product_id,
+                            quantity: item.quantity,
+                            price: item.price,
+                            subtotal: item.price * item.quantity,
+                        });
+                    if (detErr) throw detErr;
+
+                    // Update stok produk
                     const product = products.find(p => p.id === item.product_id);
                     if (product) {
                         const oldStock = product.stock;
                         const newStock = oldStock - item.quantity;
-                        await update('products', { id: item.product_id }, { stock: newStock });
-                        await insert('stock_histories', {
-                            product_id: item.product_id,
-                            stock_before: oldStock,
-                            stock_after: newStock,
-                            stock_in: 0,
-                            stock_out: item.quantity,
-                            note: `Penjualan ${item.quantity} unit via POS`,
-                        });
+                        const { error: updErr } = await supabase
+                            .from('products')
+                            .update({ stock: newStock })
+                            .eq('id', item.product_id);
+                        if (updErr) throw updErr;
+
+                        // Catat histori stok
+                        await supabase
+                            .from('stock_histories')
+                            .insert({
+                                product_id: item.product_id,
+                                stock_before: oldStock,
+                                stock_after: newStock,
+                                stock_in: 0,
+                                stock_out: item.quantity,
+                                note: `Penjualan ${item.quantity} unit via POS (${invoice})`,
+                            });
                         product.stock = newStock;
                     }
                 }
 
-                
-                await logActivity(currentUser.id, 'Transaksi', `Membuat transaksi ${invoice}`);
-                await update('tables', { id: tableId }, { status: 'occupied' });
+                // 4. Catat aktivitas
+                await supabase
+                    .from('activity_logs')
+                    .insert({
+                        user_id: currentUser.id,
+                        activity: 'Transaksi',
+                        description: `Membuat transaksi ${invoice}`,
+                    });
+
+                // 5. Update status meja menjadi occupied
+                await supabase
+                    .from('tables')
+                    .update({ status: 'occupied' })
+                    .eq('id', tableId);
 
                 showToast(`Transaksi ${invoice} berhasil! Kembalian: Rp ${formatNumber(change)}`, 'success');
 
+                // 6. Reset cart & refresh data
                 cart = [];
                 renderCart();
                 renderProducts();
+
+                // Refresh meja (ambil daftar available lagi)
+                const { data: newTables, error: tableErr } = await supabase
+                    .from('tables')
+                    .select('*')
+                    .eq('status', 'available')
+                    .order('table_number', { ascending: true });
+                if (!tableErr) {
+                    tables = newTables || [];
+                    renderTables();
+                }
+
                 closePaymentModal();
-                tables = await query('tables', '*', { status: 'available' }, { column: 'table_number', ascending: true });
-                renderTables();
 
             } catch (e) {
                 console.error(e);
@@ -449,6 +595,17 @@
         // INIT
         // ============================================================
         loadData();
+
+        // ============================================================
+        // FUNGSI GLOBAL (untuk inline onclick)
+        // ============================================================
+        window.selectCategory = selectCategory;
+        window.addToCart = addToCart;
+        window.removeFromCart = removeFromCart;
+        window.clearCart = clearCart;
+        window.processCheckout = processCheckout;
+        window.closePaymentModal = closePaymentModal;
+        window.confirmPayment = confirmPayment;
     </script>
 </body>
 </html>
