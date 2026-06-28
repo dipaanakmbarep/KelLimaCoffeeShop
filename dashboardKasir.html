@@ -8,9 +8,298 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
     <link rel="stylesheet" href="css/style.css" />
-    <!-- SweetAlert2 untuk notifikasi yang lebih baik -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        /* (CSS sama seperti sebelumnya – tidak diubah) */
+        .product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+        .product-item {
+            background: #fff;
+            border-radius: 12px;
+            padding: 16px 8px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            border: 1px solid #eee;
+            position: relative;
+        }
+        .product-item:hover:not(.disabled) {
+            transform: translateY(-4px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.1);
+        }
+        .product-item.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .product-item .p-icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+        .product-item .p-name {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+        .product-item .p-price {
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 15px;
+        }
+        .product-item .p-stock {
+            font-size: 12px;
+            color: #999;
+        }
+        .product-item .badge-qty {
+            position: absolute;
+            top: -6px;
+            right: -6px;
+            background: var(--primary);
+            color: #fff;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+        }
+        .cart-sidebar {
+            background: #f9fafb;
+            border-radius: 16px;
+            padding: 20px;
+            height: fit-content;
+            position: sticky;
+            top: 20px;
+        }
+        .cart-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 700;
+            font-size: 18px;
+            margin-bottom: 16px;
+        }
+        .cart-title span:last-child {
+            background: var(--primary);
+            color: #fff;
+            padding: 2px 10px;
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        .cart-items {
+            max-height: 340px;
+            overflow-y: auto;
+            margin-bottom: 16px;
+        }
+        .cart-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .cart-item .ci-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .cart-item .ci-qty {
+            font-weight: 600;
+            color: var(--primary);
+            min-width: 28px;
+        }
+        .cart-item .ci-name {
+            font-size: 14px;
+        }
+        .cart-item .ci-price {
+            font-weight: 600;
+            font-size: 14px;
+            margin-right: 12px;
+        }
+        .cart-item .ci-remove {
+            cursor: pointer;
+            color: #999;
+            font-weight: 700;
+            font-size: 18px;
+            transition: color 0.2s;
+        }
+        .cart-item .ci-remove:hover {
+            color: #C62828;
+        }
+        .empty-cart {
+            text-align: center;
+            color: #aaa;
+            padding: 30px 0;
+        }
+        .empty-cart i {
+            font-size: 40px;
+            display: block;
+            margin-bottom: 8px;
+        }
+        .cart-summary {
+            background: #fff;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .cart-summary .row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            padding: 4px 0;
+        }
+        .cart-summary .total {
+            font-weight: 700;
+            font-size: 18px;
+            border-top: 2px solid #ddd;
+            padding-top: 8px;
+            margin-top: 4px;
+        }
+        .payment-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .payment-row select {
+            flex: 1;
+        }
+        .btn-outline {
+            background: transparent;
+            border: 1px solid #ccc;
+            color: #555;
+        }
+        .btn-outline:hover {
+            background: #f0f0f0;
+        }
+        .modal-box {
+            max-width: 420px;
+        }
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 4px;
+            font-size: 14px;
+        }
+        .form-control {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 20px;
+        }
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-success {
+            background: var(--primary);
+            color: #fff;
+        }
+        .btn-success:hover {
+            background: #1b5e20;
+        }
+        .btn-secondary {
+            background: #e5e7eb;
+            color: #333;
+        }
+        .btn-secondary:hover {
+            background: #d1d5db;
+        }
+        .btn-sm {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+        .btn-primary {
+            background: #1e3a8a;
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: #1e2a6a;
+        }
+        .btn-danger {
+            background: #b71c1c;
+            color: #fff;
+        }
+        .btn-danger:hover {
+            background: #880e0e;
+        }
+        .search-box {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .search-box input {
+            flex: 1;
+            min-width: 180px;
+            padding: 10px 14px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .category-filter {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .cat-btn {
+            padding: 6px 16px;
+            border-radius: 20px;
+            border: 1px solid #ddd;
+            background: #fff;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 13px;
+        }
+        .cat-btn.active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+        }
+        .cat-btn:hover:not(.active) {
+            background: #f0f0f0;
+        }
+        .greeting h2 {
+            margin-bottom: 4px;
+        }
+        .pos-layout {
+            display: grid;
+            grid-template-columns: 1fr 340px;
+            gap: 24px;
+            align-items: start;
+        }
+        @media (max-width: 768px) {
+            .pos-layout {
+                grid-template-columns: 1fr;
+            }
+            .cart-sidebar {
+                position: static;
+            }
+        }
+    </style>
 </head>
 <body>
     <div class="dashboard">
@@ -29,6 +318,9 @@
                 <div class="pos-layout">
                     <!-- Left: Products -->
                     <div>
+                        <div class="search-box">
+                            <input type="text" id="searchProduct" placeholder="Cari produk..." oninput="filterProducts()" />
+                        </div>
                         <div class="category-filter" id="categoryFilter">
                             <button class="cat-btn active" data-cat="all" onclick="selectCategory('all')">Semua</button>
                         </div>
@@ -61,13 +353,13 @@
                                     <option value="qris">QRIS</option>
                                 </select>
                                 <select id="tableSelect" class="form-control">
-                                    <option value="">Pilih Meja</option>
+                                    <option value="">Meja</option>
                                 </select>
                             </div>
-                            <button class="btn btn-success" id="checkoutBtn" onclick="processCheckout()">
+                            <button class="btn btn-success" id="checkoutBtn" onclick="processCheckout()" style="width:100%;">
                                 <i class="fas fa-check"></i> Bayar
                             </button>
-                            <button class="btn btn-outline btn-sm" onclick="clearCart()">
+                            <button class="btn btn-outline btn-sm" onclick="clearCart()" style="width:100%;margin-top:8px;">
                                 <i class="fas fa-trash"></i> Kosongkan
                             </button>
                         </div>
@@ -108,11 +400,10 @@
         if (!currentUser) throw new Error('Unauthorized');
         renderLayout(currentUser, 'dashboardkasir.html');
 
-        // Greeting
         document.getElementById('greetingName').textContent = currentUser.full_name;
 
         // ============================================================
-        // UTILITY FUNCTIONS
+        // UTILITY
         // ============================================================
         function showToast(message, type = 'success') {
             const colors = {
@@ -144,21 +435,6 @@
         }
 
         // ============================================================
-        // LOG ACTIVITY
-        // ============================================================
-        async function logActivity(userId, activity, description) {
-            try {
-                await insert('activity_logs', {
-                    user_id: userId,
-                    activity: activity,
-                    description: description,
-                });
-            } catch (e) {
-                console.warn('Gagal mencatat aktivitas:', e);
-            }
-        }
-
-        // ============================================================
         // STATE
         // ============================================================
         let products = [];
@@ -167,6 +443,7 @@
         let cart = [];
         let selectedCategory = 'all';
         let currentTransaction = null;
+        let searchQuery = '';
 
         // ============================================================
         // LOAD DATA
@@ -198,7 +475,11 @@
             const grid = document.getElementById('productGrid');
             let filtered = products;
             if (selectedCategory !== 'all') {
-                filtered = products.filter(p => p.category_id === selectedCategory);
+                filtered = filtered.filter(p => p.category_id === selectedCategory);
+            }
+            if (searchQuery.trim()) {
+                const q = searchQuery.toLowerCase().trim();
+                filtered = filtered.filter(p => p.product_name.toLowerCase().includes(q));
             }
             if (filtered.length === 0) {
                 grid.innerHTML = `<div class="text-muted" style="padding:40px 0;text-align:center;">Tidak ada produk</div>`;
@@ -215,7 +496,7 @@
                         <div class="p-name">${p.product_name}</div>
                         <div class="p-price">Rp ${formatNumber(p.price)}</div>
                         <div class="p-stock">Stok: ${p.stock}</div>
-                        ${qtyInCart > 0 ? `<div style="font-size:11px;color:var(--primary);font-weight:600;">+${qtyInCart}</div>` : ''}
+                        ${qtyInCart > 0 ? `<div class="badge-qty">${qtyInCart}</div>` : ''}
                     </div>
                 `;
             });
@@ -249,6 +530,11 @@
             document.querySelectorAll('.cat-btn').forEach(b => {
                 b.classList.toggle('active', b.dataset.cat === catId);
             });
+            renderProducts();
+        }
+
+        function filterProducts() {
+            searchQuery = document.getElementById('searchProduct').value;
             renderProducts();
         }
 
@@ -297,12 +583,23 @@
 
         function clearCart() {
             if (cart.length === 0) return;
-            if (confirm('Kosongkan keranjang?')) {
-                cart = [];
-                renderCart();
-                renderProducts();
-                showToast('Keranjang dikosongkan', 'info');
-            }
+            Swal.fire({
+                title: 'Kosongkan keranjang?',
+                text: 'Semua item akan dihapus.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#C62828',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Ya, kosongkan!',
+                cancelButtonText: 'Batal'
+            }).then(result => {
+                if (result.isConfirmed) {
+                    cart = [];
+                    renderCart();
+                    renderProducts();
+                    showToast('Keranjang dikosongkan', 'info');
+                }
+            });
         }
 
         function renderCart() {
@@ -409,6 +706,9 @@
             document.getElementById('changeDisplay').style.color = change >= 0 ? 'var(--primary)' : '#D32F2F';
         });
 
+        // ============================================================
+        // CONFIRM PAYMENT - MANUAL TRANSACTION (tanpa RPC)
+        // ============================================================
         async function confirmPayment() {
             const amountInput = document.getElementById('paymentAmount');
             const paid = parseInt(amountInput.value) || 0;
@@ -443,9 +743,7 @@
                 cancelButtonText: 'Batal'
             });
 
-            if (!confirmResult.isConfirmed) {
-                return;
-            }
+            if (!confirmResult.isConfirmed) return;
 
             try {
                 // Generate invoice number
@@ -458,7 +756,7 @@
                 const nextNum = (count || 0) + 1;
                 const invoice = `INV-${dateStr}-${String(nextNum).padStart(4, '0')}`;
 
-                // Insert transaksi
+                // --- 1. Insert transaksi ---
                 const txData = {
                     invoice_number: invoice,
                     user_id: currentUser.id,
@@ -476,7 +774,7 @@
                 const txResult = await insert('transactions', txData);
                 const txId = txResult[0].id;
 
-                // Insert detail transaksi & update stok
+                // --- 2. Insert detail & update stok ---
                 for (const item of cart) {
                     await insert('transaction_details', {
                         transaction_id: txId,
@@ -499,17 +797,22 @@
                             stock_out: item.quantity,
                             note: `Penjualan ${item.quantity} unit via POS`,
                         });
+                        // update local product stock
                         product.stock = newStock;
                     }
                 }
 
-                // Update status meja menjadi occupied
+                // --- 3. Update status meja ---
                 await update('tables', { id: tableId }, { status: 'occupied' });
 
-                // Catat aktivitas
-                await logActivity(currentUser.id, 'Transaksi', `Membuat transaksi ${invoice}`);
+                // --- 4. Catat aktivitas ---
+                await insert('activity_logs', {
+                    user_id: currentUser.id,
+                    activity: 'Transaksi',
+                    description: `Membuat transaksi ${invoice}`,
+                });
 
-                // Notifikasi sukses dengan SweetAlert2
+                // --- Sukses ---
                 await Swal.fire({
                     title: '✅ Transaksi Berhasil!',
                     html: `
@@ -533,21 +836,18 @@
                 renderProducts();
                 closePaymentModal();
 
-                // Refresh daftar meja yang available
+                // Refresh daftar meja available
                 tables = await query('tables', '*', { status: 'available' }, { column: 'table_number', ascending: true });
                 renderTables();
 
             } catch (e) {
                 console.error('Error saat transaksi:', e);
-                // Tampilkan pesan error yang lebih detail dengan SweetAlert2
-                let errorMessage = 'Terjadi kesalahan saat memproses transaksi.';
+                let errorMessage = e.message || 'Terjadi kesalahan saat memproses transaksi.';
                 if (e.message && e.message.includes('duplicate key')) {
                     errorMessage = 'Nomor invoice sudah digunakan. Silakan coba lagi.';
-                } else if (e.message) {
-                    errorMessage = e.message;
                 }
                 await Swal.fire({
-                    title: '❌ Gagal Memproses Transaksi',
+                    title: '❌ Transaksi Gagal',
                     text: errorMessage,
                     icon: 'error',
                     confirmButtonColor: '#C62828',
