@@ -97,6 +97,43 @@
         </div>
     </div>
 
+    <!-- MODAL DETAIL TRANSAKSI -->
+    <div class="modal-overlay" id="detailModal">
+        <div class="modal-box" style="max-width:600px;">
+            <div class="modal-title">
+                <i class="fas fa-receipt"></i> Detail Transaksi
+                <span id="detailInvoice" style="font-size:14px; font-weight:600; color:var(--primary); margin-left:8px;"></span>
+            </div>
+            <div style="margin-bottom:12px; font-size:14px; color:var(--text-light);">
+                <span id="detailKasir"></span> &bull; <span id="detailMeja"></span> &bull; <span id="detailTanggal"></span>
+            </div>
+            <div class="table-wrap" style="max-height:300px; overflow-y:auto; margin-bottom:12px;">
+                <table style="width:100%; font-size:13px;">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left;">Produk</th>
+                            <th style="text-align:center;">Qty</th>
+                            <th style="text-align:right;">Harga</th>
+                            <th style="text-align:right;">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailItems"></tbody>
+                </table>
+            </div>
+            <div style="border-top:2px solid var(--secondary-light); padding-top:12px; display:flex; justify-content:space-between; font-weight:700; font-size:16px;">
+                <span>Total</span>
+                <span id="detailTotal" style="color:var(--primary-dark);">Rp 0</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:14px; color:var(--text-light); margin-top:4px;">
+                <span>Metode Pembayaran: <span id="detailMetode"></span></span>
+                <span>Status: <span id="detailStatus"></span></span>
+            </div>
+            <div class="modal-actions" style="margin-top:16px;">
+                <button class="btn btn-secondary" onclick="closeDetailModal()">Tutup</button>
+            </div>
+        </div>
+    </div>
+
     <script src="js/supabase-config.js"></script>
     <script src="js/auth.js"></script>
     <script>
@@ -120,7 +157,6 @@
             dropdown.style.display = dropdown.style.display === 'block' ? 'none' : 'block';
         }
 
-        // Tutup dropdown jika klik di luar
         document.addEventListener('click', function(e) {
             const dropdown = document.getElementById('exportDropdown');
             const btn = e.target.closest('.dropdown');
@@ -130,7 +166,7 @@
         });
 
         // ============================================================
-        // LOAD SALES menggunakan view v_sales_report
+        // LOAD SALES — Query langsung ke tabel transactions dengan filter
         // ============================================================
         async function loadSales() {
             try {
@@ -138,14 +174,48 @@
                 const dateTo = document.getElementById('filterDateTo').value;
                 const status = document.getElementById('filterStatus').value;
 
-                let filters = {};
-                if (status) filters.status = status;
-                if (dateFrom) filters.tanggal = { operator: 'gte', value: dateFrom };
-                if (dateTo) filters.tanggal = { operator: 'lte', value: dateTo + 'T23:59:59' };
+                // Bangun query ke tabel transactions dengan join users dan tables
+                let query = supabaseClient
+                    .from('transactions')
+                    .select(`
+                        invoice_number,
+                        transaction_date,
+                        total,
+                        payment_method,
+                        status,
+                        users ( full_name ),
+                        tables ( table_number )
+                    `);
 
-                // Gunakan view v_sales_report
-                const data = await query('v_sales_report', '*', filters, { column: 'tanggal', ascending: false });
-                currentSalesData = data; // Simpan untuk ekspor
+                // Filter tanggal (konversi ke timestamp)
+                if (dateFrom) {
+                    query = query.gte('transaction_date', dateFrom + 'T00:00:00');
+                }
+                if (dateTo) {
+                    query = query.lte('transaction_date', dateTo + 'T23:59:59');
+                }
+
+                // Filter status
+                if (status) {
+                    query = query.eq('status', status);
+                }
+
+                // Urutkan dari yang terbaru
+                query = query.order('transaction_date', { ascending: false });
+
+                const { data, error } = await query;
+                if (error) throw error;
+
+                // Simpan data untuk ekspor dan detail
+                currentSalesData = data.map(t => ({
+                    invoice: t.invoice_number,
+                    tanggal: t.transaction_date,
+                    kasir: t.users?.full_name || '-',
+                    nomor_meja: t.tables?.table_number || null,
+                    total: t.total,
+                    metode_pembayaran: t.payment_method,
+                    status: t.status
+                }));
 
                 const tbody = document.getElementById('salesTableBody');
                 if (!data || data.length === 0) {
@@ -156,14 +226,18 @@
                     return;
                 }
 
+                // Hitung summary (hanya untuk status 'paid')
                 let totalSales = 0;
                 let paidCount = 0;
-                tbody.innerHTML = data.map(t => {
-                    const isPaid = t.status === 'paid';
-                    if (isPaid) {
+                data.forEach(t => {
+                    if (t.status === 'paid') {
                         totalSales += t.total;
                         paidCount++;
                     }
+                });
+
+                // Render tabel
+                tbody.innerHTML = data.map(t => {
                     const statusBadge = {
                         'paid': 'badge-success',
                         'pending': 'badge-warning',
@@ -174,17 +248,18 @@
                         'pending': 'Pending',
                         'cancelled': 'Batal',
                     } [t.status] || t.status;
-                    const methodLabel = t.metode_pembayaran === 'cash' ? 'Tunai' : 'QRIS';
-                    const date = new Date(t.tanggal).toLocaleString('id-ID', {
+                    const methodLabel = t.payment_method === 'cash' ? 'Tunai' : 'QRIS';
+                    const date = new Date(t.transaction_date).toLocaleString('id-ID', {
                         day: '2-digit', month: 'short', year: 'numeric',
                         hour: '2-digit', minute: '2-digit'
                     });
+                    const meja = t.tables?.table_number ? 'Meja ' + t.tables.table_number : '-';
                     return `
-                        <tr>
-                            <td><strong>${t.invoice}</strong></td>
+                        <tr data-invoice="${t.invoice_number}" style="cursor:pointer; transition:0.2s;" onclick="showDetail('${t.invoice_number}')">
+                            <td><strong>${t.invoice_number}</strong></td>
                             <td>${date}</td>
-                            <td>${t.kasir || '-'}</td>
-                            <td>${t.nomor_meja ? 'Meja ' + t.nomor_meja : '-'}</td>
+                            <td>${t.users?.full_name || '-'}</td>
+                            <td>${meja}</td>
                             <td>Rp ${formatNumber(t.total)}</td>
                             <td>${methodLabel}</td>
                             <td><span class="badge ${statusBadge}">${statusLabel}</span></td>
@@ -213,6 +288,81 @@
         function formatNumber(n) {
             return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         }
+
+        // ============================================================
+        // DETAIL TRANSAKSI
+        // ============================================================
+        async function showDetail(invoiceNumber) {
+            try {
+                // Ambil data transaksi utama dari currentSalesData
+                const transaksi = currentSalesData.find(t => t.invoice === invoiceNumber);
+                if (!transaksi) {
+                    showToast('Data transaksi tidak ditemukan', 'error');
+                    return;
+                }
+
+                // Ambil id transaksi berdasarkan invoice_number
+                const { data: txData, error: txError } = await supabaseClient
+                    .from('transactions')
+                    .select('id')
+                    .eq('invoice_number', invoiceNumber)
+                    .single();
+                if (txError) throw txError;
+
+                // Ambil detail items dari transaction_details join products
+                const { data: details, error: detError } = await supabaseClient
+                    .from('transaction_details')
+                    .select(`
+                        quantity,
+                        price,
+                        subtotal,
+                        products ( product_name )
+                    `)
+                    .eq('transaction_id', txData.id);
+
+                if (detError) throw detError;
+
+                // Isi modal
+                document.getElementById('detailInvoice').textContent = invoiceNumber;
+                document.getElementById('detailKasir').textContent = 'Kasir: ' + (transaksi.kasir || '-');
+                document.getElementById('detailMeja').textContent = 'Meja: ' + (transaksi.nomor_meja ? 'Meja ' + transaksi.nomor_meja : '-');
+                document.getElementById('detailTanggal').textContent = new Date(transaksi.tanggal).toLocaleString('id-ID');
+                document.getElementById('detailTotal').textContent = 'Rp ' + formatNumber(transaksi.total);
+                document.getElementById('detailMetode').textContent = transaksi.metode_pembayaran === 'cash' ? 'Tunai' : 'QRIS';
+                const statusMap = { 'paid': 'Lunas', 'pending': 'Pending', 'cancelled': 'Batal' };
+                document.getElementById('detailStatus').textContent = statusMap[transaksi.status] || transaksi.status;
+
+                const tbody = document.getElementById('detailItems');
+                if (!details || details.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">Tidak ada item</td></tr>';
+                } else {
+                    tbody.innerHTML = details.map(item => `
+                        <tr>
+                            <td style="text-align:left;">${item.products?.product_name || 'Produk tidak diketahui'}</td>
+                            <td style="text-align:center;">${item.quantity}</td>
+                            <td style="text-align:right;">Rp ${formatNumber(item.price)}</td>
+                            <td style="text-align:right;">Rp ${formatNumber(item.subtotal)}</td>
+                        </tr>
+                    `).join('');
+                }
+
+                document.getElementById('detailModal').classList.add('show');
+
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal mengambil detail transaksi', 'error');
+            }
+        }
+
+        function closeDetailModal() {
+            document.getElementById('detailModal').classList.remove('show');
+        }
+
+        document.getElementById('detailModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                closeDetailModal();
+            }
+        });
 
         // ============================================================
         // EKSPOR CSV
@@ -268,9 +418,8 @@
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF('landscape', 'mm', 'a4');
             
-            // Header PDF
             doc.setFontSize(18);
-            doc.setTextColor(62, 39, 35); // primary-dark
+            doc.setTextColor(62, 39, 35);
             doc.text('Laporan Penjualan CoffeeShop', 14, 22);
             
             doc.setFontSize(10);
@@ -279,11 +428,9 @@
             const dateTo = document.getElementById('filterDateTo').value || 'Sekarang';
             doc.text(`Periode: ${dateFrom} s.d. ${dateTo}`, 14, 30);
             
-            // Generate waktu cetak
             const now = new Date().toLocaleString('id-ID');
             doc.text(`Dicetak: ${now}`, 14, 36);
 
-            // Mapping data ke rows
             const rows = currentSalesData.map(row => {
                 const date = new Date(row.tanggal).toLocaleString('id-ID');
                 const method = row.metode_pembayaran === 'cash' ? 'Tunai' : 'QRIS';
@@ -300,7 +447,6 @@
                 ];
             });
 
-            // AutoTable
             doc.autoTable({
                 head: [['Invoice', 'Tanggal', 'Kasir', 'Meja', 'Total', 'Metode', 'Status']],
                 body: rows,
@@ -334,7 +480,7 @@
         }
 
         // ============================================================
-        // INIT (default 7 hari terakhir)
+        // INIT — default 7 hari terakhir
         // ============================================================
         (function() {
             const now = new Date();

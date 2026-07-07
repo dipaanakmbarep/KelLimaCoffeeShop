@@ -16,31 +16,38 @@
         <div class="main-content">
             <header class="topbar" id="topbar"></header>
             <div class="page-content">
-                <div class="stock-header">
-                    <h3 style="font-size:20px;font-weight:700;color:var(--primary-dark);">
-                        <i class="fas fa-boxes"></i> Manajemen Stok
+                <!-- Header dengan aksi -->
+                <div class="stock-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:24px;">
+                    <h3 style="font-size:22px; font-weight:700; color:var(--primary-dark); margin:0;">
+                        <i class="fas fa-boxes" style="color:var(--primary);"></i> Manajemen Stok
                     </h3>
-                    <div class="search-box">
-                        <input type="text" id="searchStock" placeholder="Cari produk..." oninput="filterStock()" />
-                        <button class="btn btn-primary" onclick="refreshStock()">
+                    <div class="search-box" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                        <div style="position:relative;">
+                            <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#aaa;"></i>
+                            <input type="text" id="searchStock" placeholder="Cari produk..." oninput="filterStock()" 
+                                   style="padding:10px 14px 10px 36px; border:2px solid #E0D6CD; border-radius:var(--radius-sm); font-size:14px; min-width:220px; transition:0.3s;" />
+                        </div>
+                        <button class="btn btn-primary" onclick="refreshStock()" style="border-radius:30px; padding:10px 20px;">
                             <i class="fas fa-sync"></i> Refresh
                         </button>
-                        <button class="btn btn-success" onclick="openAddProduct()">
+                        <button class="btn btn-success" onclick="openAddProduct()" style="border-radius:30px; padding:10px 20px;">
                             <i class="fas fa-plus"></i> Tambah Produk
                         </button>
                     </div>
                 </div>
-                <div class="card">
-                    <div class="table-wrap">
-                        <table>
-                            <thead>
+
+                <!-- Tabel Stok dengan desain lebih baik -->
+                <div class="card" style="border-radius:20px; padding:0; overflow:hidden; box-shadow:0 8px 30px rgba(0,0,0,0.06);">
+                    <div class="table-wrap" style="overflow-x:auto;">
+                        <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                            <thead style="background:#f8f4f0; border-bottom:2px solid #E8E0D8;">
                                 <tr>
-                                    <th>Produk</th>
-                                    <th>Kategori</th>
-                                    <th>Harga</th>
-                                    <th>Stok</th>
-                                    <th>Status</th>
-                                    <th>Aksi</th>
+                                    <th style="padding:14px 18px; text-align:left; font-weight:700; color:#3E2723;">Produk</th>
+                                    <th style="padding:14px 18px; text-align:left; font-weight:700; color:#3E2723;">Kategori</th>
+                                    <th style="padding:14px 18px; text-align:right; font-weight:700; color:#3E2723;">Harga</th>
+                                    <th style="padding:14px 18px; text-align:center; font-weight:700; color:#3E2723;">Stok</th>
+                                    <th style="padding:14px 18px; text-align:center; font-weight:700; color:#3E2723;">Status</th>
+                                    <th style="padding:14px 18px; text-align:center; font-weight:700; color:#3E2723;">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="stockTableBody"></tbody>
@@ -53,36 +60,40 @@
 
     <!-- Modal Tambah/Edit Produk -->
     <div class="modal-overlay" id="productModal">
-        <div class="modal-box">
-            <div class="modal-title" id="productModalTitle">Tambah Produk</div>
+        <div class="modal-box" style="border-radius:20px; max-width:480px;">
+            <div class="modal-title" id="productModalTitle" style="font-size:20px; font-weight:700; color:var(--primary-dark); display:flex; align-items:center; gap:10px;">
+                <i class="fas fa-box" style="color:var(--primary);"></i> Tambah Produk
+            </div>
             <form id="productForm" onsubmit="saveProduct(event)">
                 <input type="hidden" id="editProductId" />
                 <div class="form-group">
-                    <label>Nama Produk</label>
-                    <input type="text" id="productName" class="form-control" required />
+                    <label style="font-weight:600; color:var(--text-light); font-size:14px;">Nama Produk</label>
+                    <input type="text" id="productName" class="form-control" placeholder="Contoh: Espresso" required style="border-radius:10px; padding:12px 14px;" />
                 </div>
                 <div class="form-group">
-                    <label>Kategori</label>
-                    <select id="productCategory" class="form-control" required></select>
+                    <label style="font-weight:600; color:var(--text-light); font-size:14px;">Kategori</label>
+                    <select id="productCategory" class="form-control" required style="border-radius:10px; padding:12px 14px;"></select>
                 </div>
                 <div class="form-group">
-                    <label>Harga</label>
-                    <input type="number" id="productPrice" class="form-control" min="0" step="1000" required />
+                    <label style="font-weight:600; color:var(--text-light); font-size:14px;">Harga (Rp)</label>
+                    <input type="number" id="productPrice" class="form-control" min="0" step="1000" placeholder="25000" required style="border-radius:10px; padding:12px 14px;" />
                 </div>
                 <div class="form-group">
-                    <label>Stok Awal</label>
-                    <input type="number" id="productStock" class="form-control" min="0" value="0" required />
+                    <label style="font-weight:600; color:var(--text-light); font-size:14px;">Stok Awal</label>
+                    <input type="number" id="productStock" class="form-control" min="0" value="0" style="border-radius:10px; padding:12px 14px;" />
                 </div>
                 <div class="form-group">
-                    <label>Status</label>
-                    <select id="productStatus" class="form-control">
-                        <option value="active">Aktif</option>
-                        <option value="inactive">Nonaktif</option>
+                    <label style="font-weight:600; color:var(--text-light); font-size:14px;">Status</label>
+                    <select id="productStatus" class="form-control" style="border-radius:10px; padding:12px 14px;">
+                        <option value="active">✅ Aktif</option>
+                        <option value="inactive">⛔ Nonaktif</option>
                     </select>
                 </div>
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeProductModal()">Batal</button>
-                    <button type="submit" class="btn btn-success"><i class="fas fa-save"></i> Simpan</button>
+                <div class="modal-actions" style="display:flex; gap:12px; margin-top:20px; justify-content:flex-end;">
+                    <button type="button" class="btn btn-secondary" onclick="closeProductModal()" style="padding:10px 28px; border-radius:30px;">Batal</button>
+                    <button type="submit" class="btn btn-success" style="padding:10px 28px; border-radius:30px;">
+                        <i class="fas fa-save"></i> Simpan
+                    </button>
                 </div>
             </form>
         </div>
@@ -90,20 +101,24 @@
 
     <!-- Modal Restock -->
     <div class="modal-overlay" id="restockModal">
-        <div class="modal-box">
-            <div class="modal-title"><i class="fas fa-plus-circle"></i> Tambah Stok</div>
-            <div id="restockInfo" style="margin-bottom:12px;font-size:14px;"></div>
+        <div class="modal-box" style="border-radius:20px; max-width:420px;">
+            <div class="modal-title" style="font-size:20px; font-weight:700; color:var(--primary-dark); display:flex; align-items:center; gap:10px;">
+                <i class="fas fa-plus-circle" style="color:#2E7D32;"></i> Tambah Stok
+            </div>
+            <div id="restockInfo" style="background:#f8f4f0; padding:12px 16px; border-radius:10px; margin-bottom:16px; font-size:14px;"></div>
             <div class="form-group">
-                <label>Jumlah Tambahan</label>
-                <input type="number" id="restockQty" class="form-control" min="1" value="10" />
+                <label style="font-weight:600; color:var(--text-light); font-size:14px;">Jumlah Tambahan</label>
+                <input type="number" id="restockQty" class="form-control" min="1" value="10" style="border-radius:10px; padding:12px 14px;" />
             </div>
             <div class="form-group">
-                <label>Catatan (opsional)</label>
-                <input type="text" id="restockNote" class="form-control" placeholder="Misal: Restock bulanan" />
+                <label style="font-weight:600; color:var(--text-light); font-size:14px;">Catatan (opsional)</label>
+                <input type="text" id="restockNote" class="form-control" placeholder="Misal: Restock bulanan" style="border-radius:10px; padding:12px 14px;" />
             </div>
-            <div class="modal-actions">
-                <button class="btn btn-secondary" onclick="closeRestockModal()">Batal</button>
-                <button class="btn btn-success" onclick="confirmRestock()"><i class="fas fa-check"></i> Tambah</button>
+            <div class="modal-actions" style="display:flex; gap:12px; margin-top:20px; justify-content:flex-end;">
+                <button class="btn btn-secondary" onclick="closeRestockModal()" style="padding:10px 28px; border-radius:30px;">Batal</button>
+                <button class="btn btn-success" onclick="confirmRestock()" style="padding:10px 28px; border-radius:30px;">
+                    <i class="fas fa-check"></i> Tambah
+                </button>
             </div>
         </div>
     </div>
@@ -137,7 +152,6 @@
 
         async function loadStock() {
             try {
-                // Gunakan select dengan nested relation untuk join categories
                 const { data, error } = await supabaseClient
                     .from('products')
                     .select(`
@@ -170,28 +184,36 @@
             );
             const tbody = document.getElementById('stockTableBody');
             if (filtered.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="6" class="text-muted text-center">Tidak ada produk</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="6" style="padding:40px 0; text-align:center; color:var(--text-light);">📦 Tidak ada produk</td></tr>`;
                 return;
             }
             tbody.innerHTML = filtered.map(p => {
                 const stockClass = p.stock <= 5 ? 'stock-low' : p.stock <= 20 ? 'stock-ok' : 'stock-full';
+                const stockBadge = p.stock <= 5 ? '🔴' : p.stock <= 20 ? '🟡' : '🟢';
                 const badge = p.status === 'active' ? 'badge-success' : 'badge-danger';
                 const statusText = p.status === 'active' ? 'Aktif' : 'Nonaktif';
+                const statusIcon = p.status === 'active' ? '✅' : '⛔';
                 return `
-                    <tr>
-                        <td><strong>${p.product_name}</strong></td>
-                        <td>${p.category_name}</td>
-                        <td>Rp ${formatNumber(p.price)}</td>
-                        <td><span class="${stockClass}">${p.stock}</span></td>
-                        <td><span class="badge ${badge}">${statusText}</span></td>
-                        <td>
-                            <button class="btn btn-primary btn-sm" onclick="openRestock('${p.id}')">
-                                <i class="fas fa-plus"></i> Tambah Stok
+                    <tr style="border-bottom:1px solid #f0ebe5; transition:0.2s;">
+                        <td style="padding:14px 18px; font-weight:600; color:#2D1B0E;">${p.product_name}</td>
+                        <td style="padding:14px 18px; color:var(--text-light);">${p.category_name}</td>
+                        <td style="padding:14px 18px; text-align:right; font-weight:600; color:var(--primary);">Rp ${formatNumber(p.price)}</td>
+                        <td style="padding:14px 18px; text-align:center;">
+                            <span class="${stockClass}" style="font-weight:700; font-size:15px;">${stockBadge} ${p.stock}</span>
+                        </td>
+                        <td style="padding:14px 18px; text-align:center;">
+                            <span class="badge ${badge}" style="padding:6px 16px; border-radius:30px; font-size:13px; font-weight:600;">
+                                ${statusIcon} ${statusText}
+                            </span>
+                        </td>
+                        <td style="padding:14px 18px; text-align:center; white-space:nowrap;">
+                            <button class="btn btn-primary btn-sm" onclick="openRestock('${p.id}')" style="border-radius:20px; padding:6px 14px; font-size:12px;" title="Tambah Stok">
+                                <i class="fas fa-plus"></i> Stok
                             </button>
-                            <button class="btn btn-secondary btn-sm" onclick="openEditProduct('${p.id}')">
+                            <button class="btn btn-secondary btn-sm" onclick="openEditProduct('${p.id}')" style="border-radius:20px; padding:6px 14px; font-size:12px;" title="Edit Produk">
                                 <i class="fas fa-edit"></i>
                             </button>
-                            <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">
+                            <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')" style="border-radius:20px; padding:6px 14px; font-size:12px;" title="Hapus Produk">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </td>
@@ -206,7 +228,7 @@
 
         function refreshStock() {
             loadStock();
-            showToast('Data stok diperbarui', 'info');
+            showToast('🔄 Data stok diperbarui', 'info');
         }
 
         function formatNumber(n) {
@@ -214,11 +236,11 @@
         }
 
         // ============================================================
-        // CRUD PRODUK
+        // CRUD PRODUK dengan validasi konfirmasi
         // ============================================================
         async function openAddProduct() {
             document.getElementById('editProductId').value = '';
-            document.getElementById('productModalTitle').textContent = 'Tambah Produk';
+            document.getElementById('productModalTitle').innerHTML = '<i class="fas fa-box" style="color:var(--primary);"></i> Tambah Produk';
             document.getElementById('productName').value = '';
             document.getElementById('productPrice').value = '';
             document.getElementById('productStock').value = '0';
@@ -229,9 +251,12 @@
 
         async function openEditProduct(productId) {
             const product = stockProducts.find(p => p.id === productId);
-            if (!product) return;
+            if (!product) {
+                showToast('Produk tidak ditemukan', 'error');
+                return;
+            }
             document.getElementById('editProductId').value = productId;
-            document.getElementById('productModalTitle').textContent = 'Edit Produk';
+            document.getElementById('productModalTitle').innerHTML = '<i class="fas fa-edit" style="color:var(--primary);"></i> Edit Produk';
             document.getElementById('productName').value = product.product_name;
             document.getElementById('productPrice').value = product.price;
             document.getElementById('productStock').value = product.stock;
@@ -255,13 +280,18 @@
             const status = document.getElementById('productStatus').value;
 
             if (!name || !categoryId || price <= 0) {
-                showToast('Lengkapi data dengan benar', 'error');
+                showToast('⚠️ Lengkapi data dengan benar', 'error');
+                return;
+            }
+
+            // Validasi konfirmasi sebelum simpan
+            const action = id ? 'mengupdate' : 'menambahkan';
+            if (!confirm(`Yakin ingin ${action} produk "${name}"?`)) {
                 return;
             }
 
             try {
                 if (id) {
-                    // Edit
                     await update('products', { id }, {
                         product_name: name,
                         category_id: categoryId,
@@ -270,9 +300,8 @@
                         status: status,
                     });
                     await logActivity(user.id, 'Update Stok', `Edit produk ${name}`);
-                    showToast('Produk berhasil diperbarui', 'success');
+                    showToast(`✅ Produk "${name}" berhasil diperbarui`, 'success');
                 } else {
-                    // Tambah
                     const newProduct = {
                         product_code: `PD${String(Date.now()).slice(-6)}`,
                         product_name: name,
@@ -285,40 +314,57 @@
                     };
                     await insert('products', newProduct);
                     await logActivity(user.id, 'Update Stok', `Tambah produk ${name}`);
-                    showToast('Produk berhasil ditambahkan', 'success');
+                    showToast(`✅ Produk "${name}" berhasil ditambahkan`, 'success');
                 }
                 closeProductModal();
                 loadStock();
             } catch (e) {
                 console.error(e);
-                showToast('Gagal menyimpan produk: ' + e.message, 'error');
+                showToast('❌ Gagal menyimpan produk: ' + e.message, 'error');
             }
         }
 
         async function deleteProduct(productId) {
-            if (!confirm('Yakin ingin menghapus produk ini?')) return;
+            const product = stockProducts.find(p => p.id === productId);
+            if (!product) {
+                showToast('Produk tidak ditemukan', 'error');
+                return;
+            }
+
+            // Validasi konfirmasi hapus
+            if (!confirm(`⚠️ Yakin ingin menghapus produk "${product.product_name}"?\nTindakan ini tidak dapat dibatalkan!`)) {
+                return;
+            }
+
+            // Konfirmasi kedua untuk keamanan
+            if (!confirm(`Hapus permanen "${product.product_name}"?`)) {
+                return;
+            }
+
             try {
-                const product = stockProducts.find(p => p.id === productId);
                 await remove('products', { id: productId });
-                await logActivity(user.id, 'Update Stok', `Hapus produk ${product?.product_name || ''}`);
-                showToast('Produk berhasil dihapus', 'success');
+                await logActivity(user.id, 'Update Stok', `Hapus produk ${product.product_name}`);
+                showToast(`🗑️ Produk "${product.product_name}" berhasil dihapus`, 'success');
                 loadStock();
             } catch (e) {
                 console.error(e);
-                showToast('Gagal menghapus produk: ' + e.message, 'error');
+                showToast('❌ Gagal menghapus produk: ' + e.message, 'error');
             }
         }
 
         // ============================================================
-        // RESTOCK
+        // RESTOCK dengan validasi konfirmasi
         // ============================================================
         function openRestock(productId) {
             const product = stockProducts.find(p => p.id === productId);
-            if (!product) return;
+            if (!product) {
+                showToast('Produk tidak ditemukan', 'error');
+                return;
+            }
             restockTarget = product;
             document.getElementById('restockInfo').innerHTML = `
-                <strong>${product.product_name}</strong><br />
-                Stok saat ini: <strong>${product.stock}</strong>
+                <strong style="font-size:16px;">${product.product_name}</strong><br />
+                Stok saat ini: <strong style="color:var(--primary); font-size:18px;">${product.stock}</strong> unit
             `;
             document.getElementById('restockQty').value = 10;
             document.getElementById('restockNote').value = '';
@@ -331,12 +377,21 @@
         }
 
         async function confirmRestock() {
-            if (!restockTarget) return;
-            const qty = parseInt(document.getElementById('restockQty').value) || 0;
-            if (qty <= 0) {
-                showToast('Jumlah harus lebih dari 0', 'error');
+            if (!restockTarget) {
+                showToast('❌ Target stok tidak ditemukan', 'error');
                 return;
             }
+            const qty = parseInt(document.getElementById('restockQty').value) || 0;
+            if (qty <= 0) {
+                showToast('⚠️ Jumlah harus lebih dari 0', 'error');
+                return;
+            }
+
+            // Validasi konfirmasi restock
+            if (!confirm(`🔄 Yakin ingin menambah stok "${restockTarget.product_name}" sebanyak ${qty} unit?`)) {
+                return;
+            }
+
             const note = document.getElementById('restockNote').value.trim() || `Restock ${qty} unit`;
 
             try {
@@ -357,10 +412,10 @@
                 restockTarget.stock = newStock;
                 renderStock();
                 closeRestockModal();
-                showToast(`Stok ${restockTarget.product_name} berhasil ditambah ${qty} unit`, 'success');
+                showToast(`✅ Stok "${restockTarget.product_name}" berhasil ditambah ${qty} unit`, 'success');
             } catch (e) {
                 console.error(e);
-                showToast('Gagal menambah stok: ' + e.message, 'error');
+                showToast('❌ Gagal menambah stok: ' + e.message, 'error');
             }
         }
 
@@ -368,6 +423,19 @@
         // INIT
         // ============================================================
         loadStock();
+
+        // Style tambahan untuk stock status
+        const style = document.createElement('style');
+        style.textContent = `
+            .stock-low { color: #D32F2F; background: #FFEBEE; padding: 4px 12px; border-radius: 30px; display: inline-block; font-weight: 700; }
+            .stock-ok { color: #E65100; background: #FFF3E0; padding: 4px 12px; border-radius: 30px; display: inline-block; font-weight: 700; }
+            .stock-full { color: #2E7D32; background: #E8F5E9; padding: 4px 12px; border-radius: 30px; display: inline-block; font-weight: 700; }
+            .badge-success { background: #E8F5E9; color: #2E7D32; padding: 6px 14px; border-radius: 30px; font-weight: 600; }
+            .badge-danger { background: #FFEBEE; color: #C62828; padding: 6px 14px; border-radius: 30px; font-weight: 600; }
+            .btn-sm { padding: 6px 14px; font-size: 12px; border-radius: 20px; transition: 0.3s; }
+            .btn-sm:hover { transform: translateY(-2px); }
+        `;
+        document.head.appendChild(style);
     </script>
 </body>
 </html>

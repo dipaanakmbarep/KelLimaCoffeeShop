@@ -2,8 +2,8 @@
 // supabase-config.js — Inisialisasi Client Supabase
 // =====================================================
 
-const SUPABASE_URL = 'https://ahbcupivfctdalebalaz.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoYmN1cGl2ZmN0ZGFsZWJhbGF6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1ODEwMTAsImV4cCI6MjA5ODE1NzAxMH0.xZwsvZS6LOEHRoSJLWqhXUnwuXUFa6wDlrdZomgrqM8';
+const SUPABASE_URL = 'https://tqwgdlrqerkkjhtifrsu.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRxd2dkbHJxZXJra2podGlmcnN1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM0NDU5MjAsImV4cCI6MjA5OTAyMTkyMH0.WE3PoOwTtvmeBEYujQRwEA8LXhYisnppRDpgvH1psGI';
 
 // Inisialisasi client Supabase
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
